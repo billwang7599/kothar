@@ -6,8 +6,8 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { until } from '@kothar/core/test-wait'
-import type { ClientMessage, ComposerToggleInfo } from '@kothar/core/shared'
-import { ModePicker } from './chat/mode-picker.tsx'
+import type { ComposerToggleInfo } from '@kothar/core/shared'
+import { PlusMenu } from './chat/mode-picker.tsx'
 import { ModelPicker } from './chat/model-picker.tsx'
 import { ModelPickerContext } from './engine-state.tsx'
 import { SettingsLinkContext } from './extension-links.ts'
@@ -84,16 +84,16 @@ describe('the pickers in the message box', () => {
   })
 
   test('picking a mode puts the cursor in the message box', async () => {
-    const sent: ClientMessage[] = []
+    const picked: [string, boolean][] = []
     const modes = [{ extension: 'plan', id: 'plan', label: 'Plan first', on: false }] as unknown as ComposerToggleInfo[]
-    show(<>{box}<ModePicker modes={modes} chatId="c1" disabled={false} send={(m) => sent.push(m)} /></>)
-    const button = host.querySelector<HTMLButtonElement>('[data-mode-picker]')!
+    show(<>{box}<PlusMenu modes={modes} disabled={false} canAttach attach={() => {}} setMode={(mode, on) => picked.push([mode.id, on])} /></>)
+    const button = host.querySelector<HTMLButtonElement>('[data-composer-more]')!
     button.focus()
     key(button, 'Enter')
     await until(() => !!document.querySelector('[data-menu]'))
     act(() => [...document.querySelectorAll<HTMLElement>('[data-mode]')].at(-1)!.click())
     await until(() => document.activeElement === textarea())
-    expect(sent).toHaveLength(1)
+    expect(picked).toEqual([['plan', true]])
   })
 
   test('an engine that is installed but off has a last row that opens Settings › Engines', async () => {

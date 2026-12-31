@@ -105,20 +105,12 @@ test('a right-click menu draws the same rows', () => {
   expect(rows()[1]!.dataset.danger).toBe('true')
 })
 
-test('the ⋯ is one button: three dots, named for screen readers, accent when something in it is on', () => {
-  render(
-    <>
-      <MoreButton label="More for this message" data-a />
-      <MoreButton label="More" size="normal" active data-b />
-    </>,
-  )
+test('the ⋯ is one button: three dots, named for screen readers', () => {
+  render(<MoreButton label="More for this message" data-a />)
   const a = host.querySelector<HTMLButtonElement>('[data-a]')!
-  const b = host.querySelector<HTMLButtonElement>('[data-b]')!
   expect(a.getAttribute('aria-label')).toBe('More for this message')
   expect(a.querySelectorAll('circle')).toHaveLength(3)
   expect(a.className).toContain('size-24')
-  expect(b.className).toContain('size-26')
-  expect(b.className).toContain('text-accent')
 })
 
 test("a row's ⋯ opens the searchable Actions list: typing filters, Enter runs, danger is last under a divider", () => {

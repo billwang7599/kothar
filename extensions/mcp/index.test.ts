@@ -807,6 +807,7 @@ describe('the MCP tab', () => {
   it('stays in the space when every server is off in Settings, and says where to turn one on', async () => {
     const t = await kotharWith([fakeServer({ enabled: false }), fakeServer({ id: 'other', name: 'Other', enabled: false })])
     expect(t.mcp.panels![0]!.shown!(t.chat() as never, {} as never)).toBe(true)
+    expect(t.mcp.panels![0]!.empty!(t.chat() as never, {} as never)).toBe(false)
     expect(draw(t).children).toEqual([{ type: 'empty', text: 'Your 2 MCP servers are off' }, { type: 'link', text: 'Turn on in Settings', url: 'kothar:settings/extension:mcp' }])
     // No switch here: it would only pick this space for a server that's off everywhere.
     expect(JSON.stringify(draw(t))).not.toMatch(/"switch"|"pressed"/)
@@ -820,9 +821,10 @@ describe('the MCP tab', () => {
     expect(draw(t).children![0]).toEqual({ type: 'empty', text: 'Fake is off' })
   })
 
-  it('shows where to add servers when there are none', async () => {
+  it('counts as empty with no servers, and opened anyway shows where to add them', async () => {
     const t = await kotharWith([])
     expect(t.mcp.panels![0]!.shown!(t.chat() as never, {} as never)).toBe(true)
+    expect(t.mcp.panels![0]!.empty!(t.chat() as never, {} as never)).toBe(true)
     expect(draw(t).children).toEqual([{ type: 'empty', text: 'No MCP servers yet' }, { type: 'link', text: 'Add servers…', url: 'kothar:marketplace/tool' }])
   })
 })

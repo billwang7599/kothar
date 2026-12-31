@@ -5,17 +5,15 @@ import { m } from 'motion/react'
 import { type ChatStatus, type ClientMessage, type ComposerToggleInfo, type QueuedMessage, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
 import { Button, Hint, MOTION, showToast, useEdgeFade } from '../controls.tsx'
 import { blockedWords, EngineBlockContext } from '../engine-state.tsx'
-import { Menu, MoreButton } from '../menu.tsx'
-import { Icon } from '../panel-icons.tsx'
 import { bindingOf, formatBinding, useBindings, useShortcuts } from '../shortcuts.ts'
 import { draftOf, draftQuotesOf, flushDrafts, saveDraft, saveDraftQuotes, saveDraftSoon, setStashInBox, stashFromBox, takeStashedDraft, useStashedCount } from '../drafts.ts'
 import { ESC_TAKERS, escStops, plainEsc } from '../esc-stops.ts'
 import { applyEdit, continueList, indentList } from '../lists.tsx'
 import { type ChatView, type modelMenu } from '../state.ts'
-import { FILE_CHIP, FileName, PaperclipIcon, type Pending } from './attachments.tsx'
+import { FILE_CHIP, FileName, type Pending } from './attachments.tsx'
 import { attachmentNotes, isLarge } from './use-attachments.ts'
 import { formatBytes } from '../format.ts'
-import { ModePicker } from './mode-picker.tsx'
+import { ModeChip, PlusMenu } from './mode-picker.tsx'
 import { ModelPicker } from './model-picker.tsx'
 import { cycleProfile, PermissionChip, ProfileNotice } from './permission-chip.tsx'
 import { useSteady } from '../quiet.ts'
@@ -35,7 +33,8 @@ import { matchingSkills, slashQuery, SlashPicker, useSlashSkills, withSkill, typ
 // handlers below a keystroke draws only the box (and Send, the moment it turns on or off), never a picker, menu or hint.
 const QuietModelPicker = memo(ModelPicker)
 const QuietPermissionChip = memo(PermissionChip)
-const QuietModePicker = memo(ModePicker)
+const QuietPlusMenu = memo(PlusMenu)
+const QuietModeChip = memo(ModeChip)
 const QuietProfileNotice = memo(ProfileNotice)
 const QuietQuoteCards = memo(QuoteCards)
 
@@ -137,7 +136,8 @@ export function composerWords(
   const cardWaits = questionWaits || status === 'waiting'
   const steer = cardWaits ? `Adds it to this turn once you answer the ${questionWaits ? 'question' : 'card'}` : 'Adds it to this turn'
   return {
-    placeholder: questionWaits ? 'Answer above, or type to add to this turn' : `${waitingOn} Type to add to this turn`,
+    // What the chat is doing shows right above the box (Working… 12s, the card), so the box says only what it's for.
+    placeholder: questionWaits ? 'Answer above, or type to add to this turn' : 'Type to add to this turn',
     hint: `${steer} · ${formatBinding('Alt+Enter', mac)} queues · ${esc} stops`,
   }
 }
@@ -169,7 +169,7 @@ type ComposerProps = {
   submit: (text: string, steer?: boolean, modes?: string[]) => boolean
   /** Offers to stop the turn, so what's queued sends now. */
   interrupt: () => void
-  /** Extensions' modes for this chat, in the mode picker beside the thinking level. */
+  /** Extensions' modes for this chat, in the + and, picked, beside it. */
   toggles?: readonly ComposerToggleInfo[]
   /** The modes aren't this chat's yet: the last chat's, drawn until this one's arrive (state.ts follow), or none. */
   togglesStale?: boolean
@@ -408,6 +408,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
     leaveQuotes: () => box.current?.focus(),
     send: () => submit(busy && steers),
   })
+  const modes = props.send && props.toggles
   const quoteTexts = useMemo(() => quotes.map((q) => q.text), [quotes])
   return (
     <div data-composer className="mx-auto max-w-column">
@@ -547,20 +548,13 @@ export const Composer = memo(function Composer(props: ComposerProps) {
           </m.p>
         )}
         {/*
-          One calm row: Attach on the left; the model chip, permissions, mode, Stop and Send on the right. Only the model
-          chip has words, and they're never cut short. Below 380 px of composer (its @container), Attach and the mode
-          move into one ⋯ menu instead of squeezing; should the row still not fit, the right group wraps onto a line of
-          its own, whole.
+          One calm row at every width: + (files and modes) and the picked mode on the left; the model chip, permissions,
+          Stop and Send on the right. Words are never cut short: should the row not fit, the right group wraps onto a
+          line of its own, whole.
         */}
         <div className={BOX_ROW} data-composer-toolbar>
-          <AttachButton canAttach={canAttach} pick={steady.pickFiles} />
-          <ComposerMore
-            canAttach={canAttach}
-            attach={steady.pickFiles}
-            modes={props.send ? props.toggles : undefined}
-            modesDisabled={!connected || archived}
-            setMode={steady.setMode}
-          />
+          <QuietPlusMenu canAttach={canAttach} attach={steady.pickFiles} modes={modes} disabled={!connected || archived} setMode={steady.setMode} />
+          <QuietModeChip modes={modes} disabled={!connected || archived} setMode={steady.setMode} />
           {stashed > 0 && !text.trim() && !quotes.length && canAttach && !archived && (
             <Hint text={['Bring back the newest', formatBinding(keys.stashDraft ?? null)].filter(Boolean).join(' · ')}>
               <Button variant="ghost" size="small" className="shrink-0 text-muted" onClick={() => toggleStash()} data-stashed>
@@ -588,15 +582,6 @@ export const Composer = memo(function Composer(props: ComposerProps) {
                 manage={props.permissions.manage}
                 disabled={!connected || archived}
                 send={props.send}
-              />
-            )}
-            {props.toggles && props.send && (
-              <QuietModePicker
-                modes={props.toggles}
-                chatId={chat.id}
-                disabled={!connected || archived}
-                send={props.send}
-                className="@max-[380px]:hidden"
               />
             )}
             <SendOrStop
@@ -698,24 +683,6 @@ export const SendOrStop = memo(function SendOrStop({ stopping, keepStop, status,
   )
 })
 
-/** Attach, left of the toolbar, outside the box: above it, the tooltip covered the placeholder and what's typed. */
-const AttachButton = memo(function AttachButton({ canAttach, pick }: { canAttach: boolean; pick: () => void }) {
-  return (
-    <Hint text="Attach files" side="left">
-      <Button
-        variant="ghost"
-        size="none"
-        className="grid size-26 shrink-0 place-items-center touch-hit @max-[380px]:hidden"
-        aria-label="Attach files"
-        disabled={!canAttach}
-        onClick={pick}
-      >
-        <PaperclipIcon />
-      </Button>
-    </Hint>
-  )
-})
-
 const ICON = { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'aria-hidden': true } as const
 
 function ArrowUpIcon() {
@@ -733,42 +700,6 @@ function StopIcon() {
     </svg>
   )
 }
-
-type MoreProps = {
-  canAttach: boolean
-  attach: () => void
-  modes?: readonly ComposerToggleInfo[]
-  modesDisabled: boolean
-  setMode: (mode: ComposerToggleInfo, on: boolean) => void
-}
-
-/**
- * The ⋯ a narrow composer shows (below 380 px) in place of Attach and the mode picker: one menu with both, so the row
- * keeps its few buttons whole instead of squeezing them. A picked mode tints it, as it tints the mode picker.
- */
-const ComposerMore = memo(function ComposerMore({ canAttach, attach, modes = [], modesDisabled, setMode }: MoreProps) {
-  const picked = modes.find((m) => m.on)
-  return (
-    <Menu
-      hint={picked ? `More: ${picked.label} is on` : 'Attach files and modes'}
-      side="top"
-      items={[
-        { label: 'Attach files…', icon: BY_FINGER ? <PaperclipIcon /> : undefined, disabled: !canAttach, run: attach },
-        ...(modes.length ? [{ type: 'separator' } as const, { type: 'heading', label: 'For your next message' } as const] : []),
-        ...modes.map((mode) => ({
-          label: mode.label,
-          icon: BY_FINGER && mode.icon ? <Icon icon={mode.icon} size={20} /> : undefined,
-          checked: !!mode.on,
-          disabled: modesDisabled,
-          data: { 'data-mode': `${mode.extension}\n${mode.id}` },
-          run: () => setMode(mode, !mode.on),
-        })),
-      ]}
-    >
-      <MoreButton label="More" size="normal" active={!!picked} className="hidden @max-[380px]:grid" data-composer-more />
-    </Menu>
-  )
-})
 
 /** A waiting file's size, or how far its upload has got; amber once it's large. */
 function sizeText(p: Pending) {

@@ -15,7 +15,7 @@ import { usableKeys } from '../actions-list.tsx'
 import { Markdown } from '../markdown.tsx'
 import { ToolImages } from '../chat-image.tsx'
 import { ToolFrameView } from './tool-frame-late.tsx'
-import { failureLine, kotharToolName, rawArguments, toolLabel } from '../tool-labels.ts'
+import { failureLine, kotharToolName, rawArguments, stepLabel, toolLabel } from '../tool-labels.ts'
 import { latestThought, stepSummary } from '../step-summary.ts'
 import { LiveTime } from '../live-time.tsx'
 import { UserText } from '../lists.tsx'
@@ -44,6 +44,8 @@ import { showNearest } from './view-owner.ts'
 import { ROW_GAP6, STACK_FILL } from '../shared-classes.ts'
 
 const INTERRUPTED = 'Interrupted'
+/** What the user's own Stop reads as; the log keeps "Interrupted", which code matches and other stops share. */
+const STOPPED_BY_USER = 'You stopped this'
 
 // A name or label never wraps: one too long for the row ends in "…", once what's beside it has given way first (that
 // takes flex-1 from a zero basis, so it only gets the room left over). With a detail beside it, a label stops at 70%
@@ -51,6 +53,8 @@ const INTERRUPTED = 'Interrupted'
 // does); a short label is never cut.
 const TOOL_NAME = 'min-w-0 max-w-[70%] truncate font-mono text-sm leading-[normal] font-semibold'
 const TOOL_INPUT = 'min-w-0 flex-1 truncate font-mono text-sm leading-[normal] text-muted'
+// An engine's tool in plain words: a few of them, never cut.
+const STEP_LABEL = 'shrink-0 text-sm leading-[normal] font-semibold'
 // A known Kothar tool: a plain label, what it was about, and its real name kept in view beside them.
 const TOOL_LABEL = 'min-w-0 truncate text-sm leading-[normal] font-semibold'
 const SHARES_ROW = 'max-w-[70%]'
@@ -214,7 +218,7 @@ function TurnError({ item, live, failed, tooOld, closed }: { item: Extract<Item,
   if (sentence === INTERRUPTED) {
     return (
       <div className="flex min-w-0 flex-wrap items-center gap-8 text-sm text-muted">
-        {sentence}
+        {item.byUser ? STOPPED_BY_USER : sentence}
         {failed && <RetryButtons stopped actions={failed} />}
       </div>
     )
@@ -803,15 +807,15 @@ function ReplyEnd({ text, chat, connected, send, messageActions, children }: Rep
 /** Denied by Kothar or an extension, without asking the user. */
 const blockedStep = (item: Item) => deniedStep(item) && !!(item.kind === 'tool' ? item.permission : item.kind === 'permission' ? item : undefined)?.auto
 
-/** One count after the steps' summary: a dot, a comma for screen readers, and the words in their colour. */
-function StepCount({ className, count, children }: { className: string; count: 'failed' | 'denied'; children: ReactNode }) {
+/** One count after the steps' summary: a dot, a comma for screen readers, and the words in their colour (none: the row's own). */
+function StepCount({ className, count, children }: { className?: string; count: 'failed' | 'denied'; children: ReactNode }) {
   return (
     <>
       <span aria-hidden="true" className="text-faint">
         ·
       </span>
       <span className="sr-only">, </span>
-      <span className={`${STATE_MARK} ${className}`} data-failed-count={count === 'failed' || undefined} data-denied-count={count === 'denied' || undefined}>
+      <span className={className ? `${STATE_MARK} ${className}` : 'shrink-0'} data-failed-count={count === 'failed' || undefined} data-denied-count={count === 'denied' || undefined}>
         {children}
       </span>
     </>
@@ -820,10 +824,11 @@ function StepCount({ className, count, children }: { className: string; count: '
 
 /**
  * "Edited 2 files, ran 1 command · 2 failed · 1 denied" (stepSummary), read with commas; denied (by the user) and
- * blocked (by Kothar) in their verdict pills' colours. The words give way first (cut, with the whole in a hint) so the
+ * blocked (by Kothar) in their verdict pills' colours. Failed is red only when the turn ended on it (stuck): one the
+ * agent got past is part of the work. The words give way first (cut, with the whole in a hint) so the
  * counts stay in view.
  */
-function StepCounts({ summary, failed, denied, blocked }: { summary: string; failed: number; denied: number; blocked: number }) {
+function StepCounts({ summary, failed, stuck, denied, blocked }: { summary: string; failed: number; stuck: boolean; denied: number; blocked: number }) {
   return (
     <span className={ROW_GAP6}>
       <Hint text={summary} whenCut>
@@ -832,7 +837,7 @@ function StepCounts({ summary, failed, denied, blocked }: { summary: string; fai
         </span>
       </Hint>
       {failed > 0 && (
-        <StepCount className="text-red" count="failed">
+        <StepCount className={stuck ? 'text-red' : undefined} count="failed">
           {failed} failed
         </StepCount>
       )}
@@ -906,19 +911,19 @@ function itemsOfRow(props: object): readonly Item[] {
 export const itemId = (item: Item) =>
   'entry' in item && item.entry !== undefined ? String(item.entry) : item.kind === 'tool' ? `tool:${item.toolId}` : undefined
 
-/** A turn's steps folded into one row with their counts; failed and denied steps stay in view under it while folded. */
+/** A turn's steps folded into one row with their counts; denied steps, and failed ones the turn ended on, stay in view under it while folded. */
 export const TurnSteps = memo(function TurnSteps({ steps, ...props }: Omit<ItemProps, 'item' | 'at'> & { steps: Item[] }) {
   const blocked = steps.filter(blockedStep).length
-  const pinned = steps.flatMap((item, i) => (failedStep(item) || deniedStep(item) ? [{ item, i }] : []))
   // The steps end their reply (a tool call after its last words): the reply's Copy and ⋯ go under them.
-  const { replyTails } = liveFacts(props.chat)
+  const { replyTails, stuck } = liveFacts(props.chat)
+  const pinned = steps.flatMap((item, i) => (stuck.has(item) || deniedStep(item) ? [{ item, i }] : []))
   const ends = replyTails.has(steps.at(-1)!)
   const text = replyTails.get(steps.at(-1)!)
   const row = (
     <Row
       quiet
       fold={foldKey(props.chat.id, 'steps', steps.map(itemId).find(Boolean))}
-      summary={<StepCounts summary={stepSummary(steps)} failed={steps.filter(failedStep).length} denied={steps.filter(deniedStep).length - blocked} blocked={blocked} />}
+      summary={<StepCounts summary={stepSummary(steps)} failed={steps.filter(failedStep).length} stuck={steps.some((s) => stuck.has(s))} denied={steps.filter(deniedStep).length - blocked} blocked={blocked} />}
       closed={
         pinned.length > 0 && (
           <StepList>
@@ -975,6 +980,7 @@ function ItemBody(props: ItemProps) {
   const { item, chat, contextItems, connected, send, space, select, openChat, chatName, revealOf, openPanel, failed } = props
   const promptProps = { chat, connected, send, space, select }
   const live = useContext(LiveChat)
+  const listed = useContext(InStepList)
   const actions = (kind: 'user' | 'work' | 'talk', entry?: number, className?: string, only: 'marked' | 'unmarked' = 'unmarked') =>
     props.messageActions?.length ? (
       <MessageActions
@@ -1207,6 +1213,8 @@ function ItemBody(props: ItemProps) {
       // Its subagent reported: the report's heading names the task, so the step doesn't say it again (opened, the call's
       // arguments still show it whole).
       const label = named && startedReported(chat, item) ? { label: named.label } : named
+      // An engine's own tool in plain words, its command or path beside it as it's typed; opened, the row names the tool.
+      const step = label ? undefined : stepLabel(item.name, item.toolKind, item.summary, item.state === 'done')
       // A running call's name carries the Working… shimmer (stepped, paused while the window is in the background).
       const running = item.state === 'running' ? 'shimmer' : ''
       // What an edit changes, while it runs or waits for a yes and once done; a failed, denied or stopped edit changed
@@ -1230,7 +1238,7 @@ function ItemBody(props: ItemProps) {
                 </>
               ) : (
                 <>
-                  <span className={`${TOOL_NAME} ${running}`}>{item.name}</span>
+                  <span className={`${step ? STEP_LABEL : TOOL_NAME} ${running}`}>{step ?? item.name}</span>
                   <span className={TOOL_INPUT}>
                     {item.summary}
                   </span>
@@ -1247,13 +1255,14 @@ function ItemBody(props: ItemProps) {
               ) : (
                 item.state !== 'done' &&
                 !(item.state === 'error' && deniedStep(item)) && (
-                  <span className={`${STATE_MARK} ${TOOL_STATES[item.state] ?? 'text-faint'}`}>{TOOL_STATE_WORDS[item.state]}</span>
+                  // A lone failed step the agent got past is as quiet as a folded one; in an opened list, red says which it was.
+                  <span className={`${STATE_MARK} ${item.state === 'error' && !listed && !liveFacts(chat).stuck.has(item) ? 'text-muted' : (TOOL_STATES[item.state] ?? 'text-faint')}`}>{TOOL_STATE_WORDS[item.state]}</span>
                 )
               )}
             </>
           }
         >
-          {label && (
+          {(label || step) && (
             <div className={TOOL_REAL_NAME} data-testid="tool-real-name">
               {item.name}
             </div>
@@ -1301,9 +1310,12 @@ function ItemBody(props: ItemProps) {
           row
         )
       if (item.permission?.outcome !== 'pending') return shown
+      // The card right under it asks the same thing in full, so the step waits to show until it's answered. Not one that
+      // carries more than the card does: what an edit would change, a picture, an app.
+      const carries = !!diffs || !!item.images?.length || !!item.frame
       return (
         <div className="flex flex-col gap-6">
-          {shown}
+          {carries && shown}
           <PermissionPrompt permission={item.permission} {...promptProps} />
         </div>
       )
@@ -1355,12 +1367,14 @@ function ItemBody(props: ItemProps) {
       if (item.outcome === 'pending') {
         return <PermissionPrompt permission={item} {...promptProps} />
       }
+      // What it asked to do: whether it then did, only its step (it has none here) would say.
+      const asked = stepLabel(item.name, item.toolKind, item.summary, false)
       return (
         <div className="flex flex-col gap-4">
           <Row
             summary={
               <>
-                <span className={TOOL_NAME}>{item.name}</span>
+                <span className={asked ? STEP_LABEL : TOOL_NAME}>{asked ?? item.name}</span>
                 <span className={TOOL_INPUT}>
                   {item.summary}
                 </span>
@@ -1368,6 +1382,11 @@ function ItemBody(props: ItemProps) {
               </>
             }
           >
+            {asked && (
+              <div className={TOOL_REAL_NAME} data-testid="tool-real-name">
+                {item.name}
+              </div>
+            )}
             <CopyBlock label="Copy input" text={JSON.stringify(item.input, null, 2)}>
               <pre className={`${BODY} border-t pl-26`}>
                 <LinkedText text={JSON.stringify(item.input, null, 2)} />

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import type { ChatEntry } from '@kothar/core/shared'
 import { ItemView } from './chat/transcript-items.tsx'
 import { initialState, reduce, type ChatView, type Item } from './state.ts'
-import { failureLine, kotharToolName, LABELED_TOOLS, PLAIN_VERBS, rawArguments, toolLabel } from './tool-labels.ts'
+import { failureLine, kotharToolName, LABELED_TOOLS, PLAIN_VERBS, rawArguments, stepLabel, toolLabel } from './tool-labels.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -126,6 +126,20 @@ describe('toolLabel', () => {
     expect(toolLabel('mcp__kothar__spawn_worker', undefined)).toEqual({ label: 'Started subagent' })
     expect(toolLabel('mcp__kothar__spawn_worker', ['x'])).toEqual({ label: 'Started subagent' })
     expect(toolLabel('mcp__kothar__list_chats', {})).toEqual({ label: 'Listed chats' })
+  })
+
+  test('stepLabel says what an engine’s own tool did, in its row’s tense, whatever the engine calls it', () => {
+    expect(stepLabel('Bash', 'shell', 'npm test', true)).toBe('Ran')
+    expect(stepLabel('exec_command', 'shell', 'npm test', false)).toBe('Run')
+    expect(stepLabel('Grep', 'search', 'roundCents', true)).toBe('Searched for')
+    expect(stepLabel('grep_search', 'search', 'roundCents', false)).toBe('Search for')
+    expect(stepLabel('Read', 'read', 'a.ts', false)).toBe('Read')
+    expect(stepLabel('Write', 'edit', 'a.ts', true)).toBe('Edited')
+    expect(stepLabel('apply_patch', undefined, 'a.ts', false)).toBe('Edit')
+    expect(stepLabel('WebFetch', 'fetch', 'https://kothar.sh', true)).toBe('Opened page')
+    // Engines count a web search as a fetch, and a query isn't a page.
+    expect(stepLabel('WebSearch', 'fetch', 'react 20 release', false)).toBe('Search the web for')
+    for (const name of ['TodoWrite', 'mcp__github__create_issue', 'mcp__kothar__some_new_tool']) expect(stepLabel(name, 'other', '', true)).toBeUndefined()
   })
 
   test('leaves engine tools, other servers and unlabelled Kothar tools to the plain row', () => {
@@ -268,10 +282,21 @@ describe('the tool row', () => {
     expect(label().className).toMatch(/max-w-\[70%\]/)
   })
 
+  test('an engine’s own tool reads in plain words beside its command, and names itself opened', () => {
+    render({ kind: 'tool', toolId: 't1', name: 'Bash', toolKind: 'shell', summary: 'ls -la', input: { command: 'ls -la' }, state: 'done', output: 'a' })
+    const row = container.querySelector<HTMLElement>('button[aria-expanded]')!
+    expect([...row.querySelectorAll(':scope > span:not([aria-hidden])')].map((s) => s.textContent)).toEqual(['Ran', 'ls -la'])
+    expect(row.textContent).not.toContain('Bash')
+    act(() => row.click())
+    expect(container.querySelector('[data-testid="tool-real-name"]')!.textContent).toBe('Bash')
+    // The command is already in the row, so its arguments aren't listed again.
+    expect(container.querySelector('[data-testid="tool-arguments"]')).toBeNull()
+  })
+
   test('any other tool keeps the plain row', () => {
-    render({ kind: 'tool', toolId: 't1', name: 'Bash', summary: 'ls -la', input: { command: 'ls -la' }, state: 'done', output: 'a' })
+    render({ kind: 'tool', toolId: 't1', name: 'TodoWrite', summary: 'ls -la', input: { command: 'ls -la' }, state: 'done', output: 'a' })
     const row = container.querySelector('button[aria-expanded]')!
-    expect(row.textContent).toContain('Bash')
+    expect(row.textContent).toContain('TodoWrite')
     expect(row.textContent).toContain('ls -la')
     expect(container.querySelector('[data-testid="tool-real-name"]')).toBeNull()
     expect(container.querySelector('[data-testid="tool-arguments"]')).toBeNull()

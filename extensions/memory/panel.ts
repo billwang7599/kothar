@@ -42,10 +42,14 @@ export type PanelDeps = {
   setFull?(context: ExtensionContext, chat: ChatDetail, value: number | undefined): void
   // capped: how many fit, when fewer than the number did.
   nextFull?(context: ExtensionContext, chat: ChatDetail, messages: MemoryMessage[], full: number): { ids: ReadonlySet<number>; capped?: number }
+  // Whether How memory works is unfolded, in every chat, and keeping the user's own fold of it. Without them it starts folded.
+  howOpen?(context: ExtensionContext): boolean
+  setHowOpen?(context: ExtensionContext, open: boolean): void
 }
 
-// The tab's two groups: what every session gets, and the log the agent can zoom into.
-export const GROUP_EVERY = { text: 'In every message', about: 'Learned and the latest messages, in full.' }
+// The tab's fold under Learned and Browse history: how many of the latest messages go in full, and the map of the log.
+export const HOW_TITLE = 'How memory works'
+export const HOW_ABOUT = 'What each message carries of this chat. Agents zoom into the rest when they need it.'
 // The row under Learned saying how many of the latest messages go in full; it belongs to the chat's history.
 export const RECENT_LABEL = 'Latest messages'
 // The same row with the summary tree, where the number is set: named as in Settings.
@@ -106,8 +110,8 @@ export const FROM_SETTINGS = 'From Settings'
 export const fullSplitText = (kept: number, newer: number) => `${kept} from Messages in full, plus the ${newer === 1 ? 'newest' : `${newer} newest`}`
 // The tab's button into the popup.
 export const BROWSE_LABEL = 'Browse history'
+export const NO_MESSAGES_TEXT = 'No messages yet, so there’s no history.'
 export const BROWSE_HINT = 'Every message and summary, by when it was written'
-export const GROUP_HISTORY = { text: 'In the full history', about: 'The whole log. Agents zoom into it when they need more.' }
 
 const MODE_LABEL: Record<Mode, string> = { tree: 'Summary tree', rolling: 'Rolling summary' }
 
@@ -331,7 +335,10 @@ export function createMemoryPanels(deps: PanelDeps) {
     render: (chat, context) => memoryTab(chat, context),
     onAction(action, chat, context) {
       if (action.name === 'pick') pick(chat, context, action)
-      else if (action.name === 'full-set' || action.name === 'full-default') fullAction(chat, context, action)
+      else if (action.name === 'how-fold') {
+        const open = (action.value as { open?: unknown } | null)?.open
+        if (typeof open === 'boolean') deps.setHowOpen?.(context, open)
+      } else if (action.name === 'full-set' || action.name === 'full-default') fullAction(chat, context, action)
       else deps.learnedAction?.(action, chat, context)
     },
   }
@@ -347,38 +354,50 @@ export function createMemoryPanels(deps: PanelDeps) {
     deps.setFull(context, chat, value === full.fallback && full.from !== 'lead' ? undefined : value)
   }
 
-  // The tab, in two groups. In every message: Learned and how many of the latest messages go in full.
-  // In the full history: how the whole log reaches the next session, with the map.
+  // The tab: what the agent learned and the way into the history, then, folded, how memory works: how many of the latest
+  // messages go in full, and how the whole log reaches the next session, with the map.
   const memoryTab = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
     const learned = deps.learned?.(chat, context)
     const view = mapOf(context, chat)
     const recent = view.mode === 'tree' && view.full ? fullRow(view.full, view.capped, fullWarnings(view.messages, view.map.sent, view.full.value)) : recentLine(view.map)
-    // Spacing, by DESIGN.md's rule of more space between groups than inside one: a heading sits 4 above its line, the
-    // rows of a group are 12 apart, and the divider has 20 on either side.
+    // Spacing, by DESIGN.md's rule of more space between groups than inside one: rows are 12 apart, the fold 20 below.
     return {
       type: 'stack',
       gap: 'loose',
       children: [
-        group(GROUP_EVERY, [...(learned ? [learned] : []), ...(recent ? [recent] : [])]),
-        { type: 'divider' },
-        group(GROUP_HISTORY, [logView(chat, context)]),
+        {
+          type: 'stack',
+          gap: 'relaxed',
+          children: [
+            ...(learned ? [learned] : []),
+            ...(view.messages.length ? [browseRow(view.mode)] : [{ type: 'text' as const, small: true, tone: 'muted' as const, text: NO_MESSAGES_TEXT }]),
+          ],
+        },
+        {
+          type: 'section',
+          title: HOW_TITLE,
+          key: 'how',
+          open: deps.howOpen?.(context) ?? false,
+          fold: 'how-fold',
+          children: [
+            {
+              type: 'stack',
+              gap: 'relaxed',
+              children: [
+                { type: 'text', small: true, tone: 'muted', text: HOW_ABOUT },
+                ...(recent ? [recent] : []),
+                ...(view.messages.length ? [logView(view, context)] : []),
+              ],
+            },
+          ],
+        },
       ],
     }
   }
-  const group = (title: { text: string; about: string }, rows: ExtensionView[]): ExtensionView => ({
-    type: 'stack',
-    gap: 'relaxed',
-    children: [
-      {
-        type: 'stack',
-        gap: 'tight',
-        children: [
-          { type: 'heading', text: title.text },
-          { type: 'text', text: title.about, small: true, tone: 'muted' },
-        ],
-      },
-      ...rows,
-    ],
+  // The way into the popup: every message and summary, whole.
+  const browseRow = (mode: Mode): ExtensionView => ({
+    type: 'row',
+    children: [{ type: 'button', label: BROWSE_LABEL, hint: BROWSE_HINT, popup: MAP_ID, action: { name: 'pick', ...(mode === 'tree' && { value: 'range:' }) } }],
   })
 
   // How many of the latest messages every message carries, in full, as a row of its own so it doesn't read as part of
@@ -445,11 +464,9 @@ export function createMemoryPanels(deps: PanelDeps) {
     }
   }
 
-  const logView = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
-      const view = mapOf(context, chat)
+  const logView = (view: ReturnType<typeof mapOf>, context: ExtensionContext): ExtensionView => {
       const { mode, messages, map } = view
       const shown = countsShown(context)
-      if (!messages.length) return { type: 'empty', title: 'No messages yet', text: 'This chat has nothing to remember yet.' }
       // Word for word counts the number set above plus the messages since memory was last rebuilt, which also go in
       // full: said under the row, so two numbers for "in full" don't read as a mistake (ME-04).
       const kept = mode === 'tree' && view.full ? (view.capped ?? view.full.value) : undefined
@@ -506,8 +523,6 @@ export function createMemoryPanels(deps: PanelDeps) {
               ...(waiting ? [waiting] : []),
             ],
           },
-          // The rows open the popup too, but read as a legend: this is the way in that looks like one (ME-03).
-          { type: 'row', children: [{ type: 'button', label: BROWSE_LABEL, hint: BROWSE_HINT, popup: MAP_ID, action: { name: 'pick', ...(mode === 'tree' && { value: 'range:' }) } }] },
         ],
       }
   }

@@ -722,6 +722,30 @@ describe('the host', () => {
     expect(shown?.type === 'chat.extensions' && shown.panels[1]).not.toHaveProperty('size')
   })
 
+  it('says which tabs are empty, asked again on refresh; one that throws, or a popup, never is', () => {
+    let count = 0
+    const render = () => ({ type: 'empty', text: '' }) as const
+    const t = withHost({
+      panels: [
+        { id: 'list', title: 'List', empty: () => count === 0, render },
+        { id: 'broken', title: 'Broken', empty: () => { throw new Error('no') }, render },
+        { id: 'big', title: 'Big', placement: 'popup', empty: () => true, render },
+        { id: 'plain', title: 'Plain', render },
+      ],
+    })
+    const id = t.create()
+    const empties = () => {
+      const last = [...t.messages, ...t.replies].findLast((m) => m.type === 'chat.extensions' && m.chatId === id)
+      return last?.type === 'chat.extensions' ? last.panels.filter((p) => p.empty).map((p) => p.id) : undefined
+    }
+    t.handle({ type: 'context.get', chatId: id })
+    expect(empties()).toEqual(['list'])
+    count = 1
+    t.replies.length = 0
+    t.host().refresh(id)
+    expect(empties()).toEqual([])
+  })
+
   it('notes a live card the extension draws, redrawn live, whose buttons come back to it', async () => {
     const counts = new Map<string, number>()
     const t = withHost({

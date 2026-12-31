@@ -3560,6 +3560,26 @@ describe('quit', () => {
     ])
   })
 
+  it('ends a running turn as Interrupted, without saying the user stopped it; their Stop does', async () => {
+    const waits = () => stubAdapter((_machine, _options, emit) => ({
+      prompt: () => emit({ type: 'turn.started' }),
+      interrupt: () => emit({ type: 'turn.completed', error: 'Interrupted', errorKind: 'interrupted' }),
+      respond() {},
+      close() {},
+    }))
+    const end = (t: ReturnType<typeof setup>, id: string) => entriesOf(t.core, id).at(-1)
+    const t = setup(waits())
+    const stopped = folderChat(t)
+    t.handle({ type: 'chat.send', chatId: stopped.id, text: 'go' })
+    t.handle({ type: 'chat.interrupt', chatId: stopped.id })
+    expect(end(t, stopped.id)).toMatchObject({ error: 'Interrupted', byUser: true })
+    // The next turn's end is its own.
+    t.handle({ type: 'chat.send', chatId: stopped.id, text: 'go' })
+    await t.core.close()
+    expect(end(t, stopped.id)).toMatchObject({ error: 'Interrupted' })
+    expect(end(t, stopped.id)).not.toHaveProperty('byUser')
+  })
+
   it('skips the interrupt on a forced quit and closes every session at once', async () => {
     const t = setup(ignoresInterrupt())
     const chat = folderChat(t)

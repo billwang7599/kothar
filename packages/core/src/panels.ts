@@ -149,6 +149,17 @@ export function openPanels(deps: PanelDeps) {
       return false
     }
   }
+  // Whether a tab says it has nothing in it yet (ExtensionPanel.empty). One that throws counts as holding something, so
+  // its tab stays in reach.
+  const isEmpty = (extension: Extension, panel: ExtensionPanel, chat: Chat) => {
+    if (!panel.empty || (panel.placement ?? 'tab') !== 'tab') return false
+    try {
+      return panel.empty(detailOf(chat), contextOf(extension)) === true
+    } catch (error) {
+      extensionError(extension, error)
+      return false
+    }
+  }
   // The first extension on for the chat whose file opener takes its links, with the popup they open in.
   const fileOpenerOf = (chat: Chat) => {
     for (const extension of extensions) {
@@ -178,7 +189,7 @@ export function openPanels(deps: PanelDeps) {
     const on = extensions.filter(isOn)
     const panels = on.flatMap((extension) =>
       (extension.panels ?? []).flatMap((p): PanelTab[] =>
-        offeredBy(extension, p, chat) ? [panelTabOf(extension, p, extension.name)] : [],
+        offeredBy(extension, p, chat) ? [{ ...panelTabOf(extension, p, extension.name), ...(isEmpty(extension, p, chat) && { empty: true as const }) }] : [],
       ),
     )
     const commands = on.flatMap((extension) =>

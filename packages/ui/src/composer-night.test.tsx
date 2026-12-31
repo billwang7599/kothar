@@ -33,10 +33,10 @@ test('no placeholder or Send hint says "steer": what you type is added to this t
         const words = composerWords({ status, steers, questionWaits })
         expect(`${words.placeholder} ${words.hint}`, `${status} ${steers} ${questionWaits}`).not.toMatch(/steer/i)
       }
-  expect(composerWords({ status: 'running', steers: true, questionWaits: false }).placeholder).toBe('Working… Type to add to this turn')
+  expect(composerWords({ status: 'running', steers: true, questionWaits: false }).placeholder).toBe('Type to add to this turn')
   expect(composerWords({ status: 'running', steers: true, questionWaits: true }).placeholder).toBe('Answer above, or type to add to this turn')
   // Narrow: what to do, without when.
-  expect(briefPlaceholder('Working… Type to add to this turn')).toBe('Working… Type to add')
+  expect(briefPlaceholder('Type to add to this turn')).toBe('Type to add')
 })
 
 const workFolder: WorkFolder = { defaultPath: '/w', canSandbox: true }

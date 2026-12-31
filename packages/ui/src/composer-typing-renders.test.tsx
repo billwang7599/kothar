@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Typing in the message box draws only the box: the toolbar (Attach, ⋯, the model, permission and mode pickers, with
+// Typing in the message box draws only the box: the toolbar (the +, the picked mode, the model and permission pickers, with
 // their hints and menus) draws again only when what it shows changes, and each key is one commit.
 import { act, Profiler } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -26,7 +26,7 @@ vi.mock('./chat/permission-chip.tsx', async (load) => {
 })
 vi.mock('./chat/mode-picker.tsx', async (load) => {
   const real = await load<typeof import('./chat/mode-picker.tsx')>()
-  return { ...real, ModePicker: (p: Parameters<typeof real.ModePicker>[0]) => (drawn.mode++, real.ModePicker(p)) }
+  return { ...real, PlusMenu: (p: Parameters<typeof real.PlusMenu>[0]) => (drawn.mode++, real.PlusMenu(p)) }
 })
 
 const { Composer } = await import('./chat/composer.tsx')
@@ -116,7 +116,7 @@ test('typing draws none of the toolbar again, and each key is one commit', () =>
   expect(drawn.model).toBeGreaterThan(0)
   expect(drawn.chip).toBeGreaterThan(0)
   expect(drawn.mode).toBeGreaterThan(0)
-  expect(drawn.hint).toBeGreaterThan(3)
+  expect(drawn.hint).toBeGreaterThan(2)
   // The first letter turns Send on: its hint may draw once then.
   key('h')
   drawn.hint = drawn.model = drawn.chip = drawn.mode = 0

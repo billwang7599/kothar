@@ -35,7 +35,8 @@ const otherSide = (side: Side): Side => (side === 'left' ? 'right' : 'left')
  * (a popup over the chat), whichever sidebar it's in.
  */
 export type Kind = 'tab' | 'launcher'
-export type SideItem = { id: string; label: string; icon?: string; kind: Kind; home: Side }
+// empty: a tab with nothing in it for this chat yet (icon-visibility.ts keeps it out of the row).
+export type SideItem = { id: string; label: string; icon?: string; kind: Kind; home: Side; empty?: true }
 
 /** Tabs first, then launchers, each in the order given. */
 const byKind = <T extends { kind: Kind }>(list: T[]): T[] => [
@@ -77,7 +78,7 @@ export function sideItems(panels: PanelTab[], hasChat: boolean): SideItem[] {
     // A header button (placement 'header') has no icon here: it's in the chat's header.
     if (p.placement === 'header') continue
     if (p.placement !== 'popup' && p.tab !== false) {
-      if (hasChat) items.push({ id, label: p.title, icon: p.icon, kind: 'tab', home: 'right' })
+      if (hasChat) items.push({ id, label: p.title, icon: p.icon, kind: 'tab', home: 'right', ...(p.empty && { empty: true }) })
     }
     else if (p.launcher) items.push({ id, label: p.title, icon: p.icon, kind: 'launcher', home: 'left' })
   }

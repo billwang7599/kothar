@@ -111,17 +111,18 @@ every result, including where Kothar loses, in
 
 ## See a chat's memory
 
-The **Memory** tab in the right sidebar shows what the next session will get of the open chat, in two groups:
+The **Memory** tab in the right sidebar starts with **Learned** (see [Learned](#learned)) and **Browse history**, which
+opens every message and summary of the chat. Under them, **How memory works** unfolds what the next session will get of
+the open chat, and stays unfolded in every chat until you fold it again:
 
-- **In every message**: **Learned** (see [Learned](#learned)), and **Messages in full**: how many of the latest
-  messages go word for word. Under its name it says **Default** while the chat follows Settings, **From the chat that
+- **Messages in full**: how many of the latest messages go word for word. Under its name it says **Default** while the chat follows Settings, **From the chat that
   started it** in a subagent, or **This chat only** with **Use default** once you've changed it. Its slider changes
   it for this chat alone: one at a time up to 10, then in bigger steps up to 100 (arrow keys, Page Up/Down and
   Home/End work too). From 15 the amber line under it measures this chat's own messages: how much more memory each
   message would send than with 4. A chat whose latest messages are very
   long may fit fewer than you asked for (about 24,000 characters at most); a short note under the row says how many
   went. With **Rolling summary** the row only says how many go in full.
-- **In the full history**: the whole log and how each part reaches the next session.
+- **The map**: the whole log and how each part reaches the next session.
 
 ### What memory holds: the conversation
 
@@ -135,9 +136,9 @@ When the agent needs an exact command, path or output from an earlier turn, it z
 `tools: true` (see [Zoom, date and search](#zoom-date-and-search)). Messages keep their numbers, so the tool calls show
 as gaps between them. Summaries written before this change still apply, so nothing is summarized again.
 
-### Reading In the full history
+### Reading the map
 
-The block starts with the chat's mode (**Summary tree** or **Rolling summary**) and how many messages of the
+It starts with the chat's mode (**Summary tree** or **Rolling summary**) and how many messages of the
 conversation it holds (tool calls aren't counted).
 Under that, a strip runs across the whole log, from `#0` on the left to the latest message on the right: an estimate,
 with one band per way of sending, oldest first, each as wide as its share of the messages (not of the text). Recent
@@ -265,7 +266,7 @@ in tokens to each check (characters / 4, cut at 8,000 characters), on the same c
 To mark a message so you can find it again, without sending it to any agent, use
 [Bookmarks](/docs/extensions/bookmarks/).
 
-**See and change it** under **In every message** in the chat's **Memory** tab. It holds what the agent noted, as
+**See and change it** at the top of the chat's **Memory** tab. It holds what the agent noted, as
 text, grouped by topic, with its ≈tokens under it while **Show token counts** is on; hover one to see which message it
 came from. The header shows how many (and their ≈tokens). **Sort by** orders them Newest, A–Z, or Most tokens
 (called **Longest** while token counts are off, as it then goes by length). The agent forgets its own items once

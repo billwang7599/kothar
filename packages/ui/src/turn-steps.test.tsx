@@ -119,15 +119,53 @@ const visibleText = (el: Element) => {
   return copy.textContent
 }
 
-test('a folded turn counts its steps and its failures, in red and in words', () => {
+const ERROR: Item = { kind: 'error', text: 'Out of tokens' }
+
+test('a failed step the agent got past is a quiet count, with nothing pinned under the fold', () => {
   render(TURN)
-  expect(visibleText(fold()!)).toBe('Edited 1 file, ran 1 command, 3 more steps·2 failed')
-  expect(fold()!.textContent).toBe('Edited 1 file, ran 1 command, 3 more steps·, 2 failed')
+  expect(visibleText(fold()!)).toBe('Edited 1 file, ran 1 command·2 failed')
+  expect(fold()!.textContent).toBe('Edited 1 file, ran 1 command·, 2 failed')
   // The chevron is hidden from screen readers too, so look for the dot among what's hidden.
   expect([...fold()!.querySelectorAll('[aria-hidden="true"]')].map((e) => e.textContent)).toContain('·')
   const count = fold()!.querySelector('[data-failed-count]')!
   expect(count.textContent).toBe('2 failed')
-  expect(count.className).toContain('text-red')
+  expect(count.className).not.toContain('text-red')
+  expect(container.querySelector('[data-failed-steps]')).toBeNull()
+  // Opened, the list still marks which ones in red.
+  act(() => fold()!.click())
+  const failed = rows().find((r) => r.textContent!.includes('npm test -- invoices'))!
+  expect(failed.querySelector('.text-red')!.textContent).toBe('Failed')
+})
+
+test('steps an error ended the turn on count their failures in red and keep them in view; the runs before stay quiet', () => {
+  const early = [tool('a1', 'Bash', 'npm run lint', 'error'), tool('a2', 'Read', 'a.ts')]
+  render([USER, ...early, { kind: 'text', text: 'Lint is off here. Testing instead.' }, ...STEPS, ERROR])
+  const counts = [...container.querySelectorAll('[data-failed-count]')]
+  expect(counts.map((c) => [c.textContent, c.className.includes('text-red')])).toEqual([['1 failed', false], ['2 failed', true]])
+  expect(failedShown()).toEqual([expect.stringContaining('npm test -- invoices'), expect.stringContaining('Get pull request')])
+})
+
+test('while the turn runs a failed step is quiet from the start, so nothing goes from under the reader as it goes on', () => {
+  const steps = [tool('t1', 'Read', 'a.ts'), tool('t2', 'Bash', 'npm test', 'error')]
+  for (const more of [[], [tool('t3', 'Read', 'b.ts', 'running')], [REPLY]]) {
+    render([USER, ...steps, ...more], 'running')
+    expect(container.querySelector('[data-failed-steps]')).toBeNull()
+    expect(fold()!.querySelector('[data-failed-count]')!.className).not.toContain('text-red')
+  }
+})
+
+test('an error the turn went on from leaves its steps quiet', () => {
+  render([USER, tool('t1', 'Read', 'a.ts'), tool('t2', 'Bash', 'npm test', 'error'), ERROR, tool('t3', 'Read', 'b.ts'), REPLY])
+  expect(container.querySelector('[data-failed-steps]')).toBeNull()
+})
+
+test('a lone failed step the agent got past says Failed quietly, in red when the turn ended on it', () => {
+  const failed = tool('t1', 'Bash', 'npm test', 'error')
+  const mark = () => [...rows()[0]!.querySelectorAll('span')].find((s) => s.textContent === 'Failed')!.className
+  render([USER, failed, REPLY])
+  expect(mark()).not.toContain('text-red')
+  render([USER, failed, ERROR])
+  expect(mark()).toContain('text-red')
 })
 
 test('a clean turn says what it did, with no counts beside', () => {
@@ -136,8 +174,8 @@ test('a clean turn says what it did, with no counts beside', () => {
   expect(container.querySelector('[data-failed-steps]')).toBeNull()
 })
 
-test('failed steps stay in view while the turn is folded, and open their detail with one click', () => {
-  render(TURN)
+test('the failed steps a turn ended on stay in view while it’s folded, and open their detail with one click', () => {
+  render([USER, ...STEPS, ERROR])
   expect(fold()!.getAttribute('aria-expanded')).toBe('false')
   expect(failedShown()).toEqual([expect.stringContaining('npm test -- invoices'), expect.stringContaining('Get pull request')])
   expect(failedShown().every((t) => t!.includes('Failed'))).toBe(true)
@@ -231,18 +269,17 @@ describe('an edit blocked for being outside the folders', () => {
   })
 })
 
-test('a failed step alone still counts as failed, with no denied count', () => {
+test('a failed step still counts as failed, with no denied count', () => {
   render([USER, tool('t1', 'Read', 'a.ts'), tool('t2', 'Bash', 'npm test', 'error'), REPLY])
   expect(visibleText(fold()!)).toBe('Read 1 file·1 failed')
   expect(fold()!.querySelector('[data-denied-count]')).toBeNull()
-  expect(failedShown()).toEqual([expect.stringContaining('Failed')])
 })
 
-test('a turn with both counts each, failed first, and keeps both in view while folded', () => {
+test('a turn with both counts each, failed first, and keeps only the denied one in view while folded', () => {
   render([USER, tool('t1', 'Bash', 'npm test', 'error'), denied('t2', '../secrets.env'), tool('t3', 'Read', 'a.ts'), REPLY])
   expect(visibleText(fold()!)).toBe('Read 1 file·1 failed·1 denied')
   expect(fold()!.textContent).toBe('Read 1 file·, 1 failed·, 1 denied')
-  expect(failedShown()).toEqual([expect.stringContaining('npm test'), expect.stringContaining('secrets.env')])
+  expect(failedShown()).toEqual([expect.stringContaining('secrets.env')])
 })
 
 test('a lone step keeps its card', () => {
@@ -289,7 +326,7 @@ test('a live turn stays unfolded from its approval through the question to the a
 
   render([...before, asked('allowed'), question('answered'), { kind: 'text', text: 'Brief it is.' }], 'idle')
   // "Looking first." is a reply, so only the read, the approved command and the answered question fold.
-  expect(fold()!.textContent).toBe('Ran 1 command, read 1 file, 1 more step')
+  expect(fold()!.textContent).toBe('Ran 1 command, read 1 file')
   expect(texts()[0]).toBe('Looking first.')
 })
 
@@ -342,7 +379,7 @@ test('a lone Started subagent is a plain step row, not a filled bar; other lone 
   expect(started.parentElement!.hasAttribute('data-quiet')).toBe(true)
   expect(started.parentElement!.className).not.toContain('bg-panel')
   render([USER, { kind: 'text', text: 'Listing first.' }, tool('t2', 'Bash', 'ls'), { kind: 'text', text: 'Done.' }])
-  const bash = rows().find((r) => r.textContent!.includes('Bash'))!
+  const bash = rows().find((r) => r.textContent!.includes('Ran'))!
   expect(bash.parentElement!.hasAttribute('data-quiet')).toBe(false)
 })
 
@@ -379,11 +416,13 @@ test('in an Allow all chat a call let through without asking shows no pill; deni
 })
 
 test('a step row moves its chevron down onto its text’s lowercase, further for a mono tool name (P-04, measured in pixels)', () => {
-  render([USER, { kind: 'text', text: 'First.' }, tool('t1', 'Bash', 'ls'), { kind: 'text', text: 'Then.' }, tool('t2', 'mcp__kothar__spawn_subagent', '{}', 'done', { input: { task: 'x' } }), REPLY])
-  const bash = rows().find((r) => r.textContent!.includes('Bash'))!
+  render([USER, { kind: 'text', text: 'First.' }, tool('t1', 'TodoWrite', 'ls'), { kind: 'text', text: 'Then.' }, tool('t3', 'Bash', 'ls'), { kind: 'text', text: 'Last.' }, tool('t2', 'mcp__kothar__spawn_subagent', '{}', 'done', { input: { task: 'x' } }), REPLY])
+  const bash = rows().find((r) => r.textContent!.includes('TodoWrite'))!
   expect(bash.className).toContain('[--chevron-y:1.5px]')
-  expect(bash.className).toContain('has-[>.font-mono]:[--chevron-y:3px]')
-  expect(bash.querySelector(':scope > .font-mono')).not.toBeNull()
+  expect(bash.className).toContain('has-[>:nth-child(2).font-mono]:[--chevron-y:3px]')
+  expect(bash.querySelector(':scope > :nth-child(2).font-mono')).not.toBeNull()
+  // A command after plain words is mono too, but doesn't lead the row.
+  expect(rows().find((r) => r.textContent!.includes('Ran'))!.querySelector(':scope > :nth-child(2).font-mono')).toBeNull()
   const started = rows().find((r) => r.textContent!.includes('Started subagent'))!
   expect(started.querySelector(':scope > .font-mono')).toBeNull()
   expect(bash.firstElementChild!.className).toContain('before:translate-y-(--chevron-y,0)')

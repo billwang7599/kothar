@@ -496,32 +496,23 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
     await page.getByText('Built.').nth(1).waitFor()
     expectThat(true, `${tag}: Approve lets the command run`)
 
-    // A photo, from Attach files… in the composer's ⋯ (a phone's box is too narrow for the paperclip beside it), or the
-    // paperclip itself on a phone on its side.
+    // A photo, from Attach files… in the message box's +.
     const more = page.locator('[data-composer-more]')
-    const narrow = await more.isVisible()
     const chooser = page.waitForEvent('filechooser', { timeout: 5_000 })
-    if (narrow) {
-      await more.tap()
-      await page.getByRole('menuitem', { name: /Attach files/ }).tap()
-    } else await page.locator('[data-composer] button[aria-label="Attach files"]').tap()
+    await more.tap()
+    await page.getByRole('menuitem', { name: /Attach files/ }).tap()
     const picker = await chooser
     // A 1×1 PNG, as the photo library would hand one over.
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
     await picker.setFiles({ name: 'photo.png', mimeType: 'image/png', buffer: png })
     await page.locator('[data-composer] img[alt="photo.png"]').waitFor()
-    expectThat(true, `${tag}: a photo attaches from the ⋯ menu`)
+    expectThat(true, `${tag}: a photo attaches from the + menu`)
     await shot('5-photo')
     await page.locator('[data-composer] button[aria-label="Remove photo.png"]').first().tap()
 
-    // A plan, from Plan first in the composer's ⋯, or its mode menu on a phone on its side.
-    if (narrow) {
-      await more.tap()
-      await page.getByRole('menuitemcheckbox', { name: /Plan first/ }).tap()
-    } else {
-      await page.locator('[data-composer] button[aria-label="Mode for your next message"]').tap()
-      await page.locator('[role=menu] [role^=menuitem], [role=listbox] [role=option]').filter({ hasText: 'Plan first' }).first().tap()
-    }
+    // A plan, from Plan first in the +.
+    await more.tap()
+    await page.getByRole('menuitemcheckbox', { name: /Plan first/ }).tap()
     if (await page.getByRole('menu').isVisible().catch(() => false)) await page.keyboard.press('Escape')
     next.script = 'plan'
     await box.fill('Plan the currencies')

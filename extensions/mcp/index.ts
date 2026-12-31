@@ -369,9 +369,10 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
         id: 'servers',
         title: 'MCP servers',
         icon: 'plug',
-        // Shown when the chat has servers to switch; in a space's lead chat (or Home) also when there are none, to say
-        // where to add them, and when every one is off in Settings, to say where to turn one on.
+        // Shown when the chat has servers to switch; in a space's lead chat also when every one is off in Settings, to
+        // say where to turn one on. With none added its icon stays away; opened from ⌘P, it says where to add them.
         shown: (chat) => !!store && (scope.switchable(chat).length > 0 || !chat.parentId),
+        empty: () => !store?.servers().length,
         render: (chat) => chatTab(chat),
         onAction(action, chat, context) {
           open(context)

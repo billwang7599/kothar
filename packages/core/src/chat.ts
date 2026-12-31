@@ -40,6 +40,8 @@ export type Chat = {
   // Stop was asked for this chat's turn (the user, its lead's stop_chat, an extension): a worker then takes its
   // subagents down with it as it ends, rather than waiting on them. Not set by Kothar's own stops (a usage limit).
   stopAsked?: boolean
+  // The user's own Stop is ending this turn, which its end says (turn.completed's byUser).
+  stoppedByUser?: boolean
   mcpToken?: string
   queue: QueuedMessage[]
   // Steers the user took back during the running turn, by id: logged after all if the engine says the turn took one in.

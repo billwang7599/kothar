@@ -134,7 +134,7 @@ async function offline() {
     await says(true)
     draw()
   }
-  const picked = () => host.querySelector('[data-mode-picker]')!.getAttribute('data-mode-picker')
+  const picked = () => host.querySelector('[data-mode-chip]')?.getAttribute('data-mode-chip') ?? ''
   const write = (text: string) => {
     const box = host.querySelector<HTMLTextAreaElement>('[data-composer] textarea')!
     act(() => {

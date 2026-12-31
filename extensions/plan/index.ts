@@ -281,12 +281,13 @@ function stepsView(plan: Plan): ExtensionView {
 
 /**
  * Files, risks and tests, each a flat section that folds (a line above it, no box: the plan is already in a card in the
- * chat, and a box in it was a box in a box); open says how they start.
+ * chat, and a box in it was a box in a box). waiting: on the card of a plan that waits, where only Risks starts open:
+ * they, the goal and the steps are what's being approved, and the choices under them stay in view.
  */
-const detailsView = (plan: Plan, open?: boolean): ExtensionView[] => [
-  ...(plan.files.length ? [{ type: 'section' as const, title: `Files (${plan.files.length})`, ...(open !== undefined && { open }), children: plan.files.map((f): ExtensionView => ({ type: 'text', text: f, mono: true, small: true })) }] : []),
-  ...(plan.risks.length ? [{ type: 'section' as const, title: `Risks (${plan.risks.length})`, ...(open !== undefined && { open }), children: [{ type: 'markdown' as const, text: plan.risks.map((r) => `- ${r}`).join('\n') }] }] : []),
-  ...(plan.tests ? [{ type: 'section' as const, title: 'Tests', ...(open !== undefined && { open }), children: [{ type: 'markdown' as const, text: plan.tests }] }] : []),
+const detailsView = (plan: Plan, waiting = false): ExtensionView[] => [
+  ...(plan.files.length ? [{ type: 'section' as const, title: `Files (${plan.files.length})`, ...(waiting && { open: false }), children: plan.files.map((f): ExtensionView => ({ type: 'text', text: f, mono: true, small: true })) }] : []),
+  ...(plan.risks.length ? [{ type: 'section' as const, title: `Risks (${plan.risks.length})`, children: [{ type: 'markdown' as const, text: plan.risks.map((r) => `- ${r}`).join('\n') }] }] : []),
+  ...(plan.tests ? [{ type: 'section' as const, title: 'Tests', ...(waiting && { open: false }), children: [{ type: 'markdown' as const, text: plan.tests }] }] : []),
 ]
 
 // A worker works on the plan of the chat at the top, its lead's or its lead's lead's; everyone else on their own.
@@ -468,12 +469,12 @@ export function createPlanExtension(): Extension {
     const plan = plans.read()
     if (!plan && plans.damaged()) return { type: 'empty', title: 'Plan couldn’t be read', text: DAMAGED_TEXT }
     if (!plan) {
-      // The Mode menu is the one switch for a mode: this points to it instead of being a second one.
+      // The message box's + is the one switch for a mode: this points to it instead of being a second one.
       const how = chat.worker
         ? 'The chat that started this subagent has no plan.'
         : host.toggled(chat.id, TOGGLE)
           ? 'Plan first is on: ask for a change to get one.'
-          : 'Pick Plan first in the Mode menu, then ask for a change.'
+          : 'Pick Plan first in the message box’s + menu, then ask for a change.'
       // The tab says so in one line, with how to get one on hover; the popup has the room to say both.
       return where === 'tab'
         ? { type: 'text', text: 'No plan yet', tone: 'muted', small: true, hint: how }
@@ -833,7 +834,7 @@ export function createPlanExtension(): Extension {
     summary: 'Agree on a plan before the agent builds',
     docs: 'https://kothar.sh/docs/extensions/plan/',
     description:
-      'Plan first, then build, on every engine. Pick Plan first in the message box’s mode menu: the agent can only read ' +
+      'Plan first, then build, on every engine. Pick Plan first in the message box’s + menu: the agent can only read ' +
       'while it works out a plan, then you approve, edit or cancel it, and the Plan tab ticks off its steps as the ' +
       'work goes on.',
     enabledByDefault: true,
@@ -850,7 +851,7 @@ export function createPlanExtension(): Extension {
       {
         key: 'showToggle',
         label: 'Show Plan first mode',
-        description: 'Plan first in the message box’s mode menu. Agents can still read and update a plan without it.',
+        description: 'Plan first in the message box’s + menu. Agents can still read and update a plan without it.',
         type: 'boolean',
         default: true,
       },
@@ -983,6 +984,11 @@ export function createPlanExtension(): Extension {
         title: 'Plan',
         icon: 'checklist',
         shown: (chat) => chat.keepsContext,
+        // No tab until there's a plan; a damaged one counts, as the tab is where that's said.
+        empty(chat, { host }) {
+          const plans = store(host, ownerOf(host, chat))
+          return !plans.read() && !plans.damaged()
+        },
         render: (chat, context) => view(chat, context, 'tab'),
         onAction,
       },

@@ -228,12 +228,14 @@ async function appSurfaces(browser: Browser, scheme: 'light' | 'dark') {
       expectThat(said === 'Reply finished', `the live region says a finished reply (said "${said}")`)
     }
 
-    // The mode menu, then a plan to approve.
-    await page.getByRole('button', { name: 'Mode for your next message' }).click()
+    // The + menu with its modes, then a plan to approve.
+    await page.getByRole('button', { name: 'Attach files or pick a mode' }).click()
     await page.getByRole('menu').waitFor()
-    await axe(page, scheme, 'Mode menu')
+    await axe(page, scheme, 'Plus menu')
     await page.getByRole('menuitemcheckbox', { name: /Plan first/ }).click()
     if (await page.getByRole('menu').isVisible()) await page.keyboard.press('Escape')
+    await page.locator('[data-mode-chip]').waitFor()
+    await axe(page, scheme, 'Mode picked')
     await send(page, 'Plan a watering schedule', 'plan')
     await page.getByRole('button', { name: 'Approve' }).waitFor()
     await axe(page, scheme, 'Plan card')
@@ -265,7 +267,7 @@ async function appSurfaces(browser: Browser, scheme: 'light' | 'dark') {
     await page.getByRole('menu').waitFor({ state: 'hidden' })
 
     // A tooltip.
-    await page.getByRole('button', { name: 'Attach files' }).hover()
+    await page.getByRole('button', { name: 'Attach files or pick a mode' }).hover()
     await page.getByRole('tooltip').waitFor()
     await axe(page, scheme, 'Tooltip')
     await page.mouse.move(2, 600)

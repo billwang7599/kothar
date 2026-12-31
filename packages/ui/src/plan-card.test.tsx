@@ -71,13 +71,18 @@ const show = (view: ExtensionView, sent: ClientMessage[]) =>
 
 const button = (label: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === label)
 
-test('a waiting plan shows in full in the chat, with Approve, Edit, Choose steps and Cancel under it', async () => {
+test('a waiting plan shows in the chat with only its files and tests folded, and Approve, Edit, Choose steps and Cancel under it', async () => {
   const sent: ClientMessage[] = []
   show(await cardOf(plan('proposed')), sent)
   const text = container.textContent!
-  for (const part of ['Waiting for you', 'Add a dark mode switch to Settings', 'Add a theme setting', 'Draw the switch', 'src/settings.tsx', 'Flash of the light theme', 'Add a settings test.']) {
+  for (const part of ['Waiting for you', 'Add a dark mode switch to Settings', 'Add a theme setting', 'Draw the switch', 'Files (1)', 'Flash of the light theme', 'Tests']) {
     expect(text).toContain(part)
   }
+  // What's folded is one click away.
+  expect(text).not.toMatch(/src\/settings\.tsx|Add a settings test\./)
+  for (const fold of ['Files (1)', 'Tests']) act(() => button(fold)!.click())
+  expect(container.textContent).toContain('src/settings.tsx')
+  expect(container.textContent).toContain('Add a settings test.')
   const labels = [...container.querySelectorAll('button')].map((b) => b.textContent)
   expect(labels.slice(-4)).toEqual(['Approve', 'Edit', 'Choose steps', 'Cancel'])
   // Under the plan: the last step comes before Approve.

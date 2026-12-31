@@ -86,8 +86,7 @@ const measure = (page: Page) =>
       if (scroller && (f.top < scroller.top - 1 || f.bottom > scroller.bottom + 1)) continue
       shown.push({ el, b, f: cut(f, clip) })
       const svgs = [...el.querySelectorAll('svg')].map((s) => s.getBoundingClientRect().width)
-      const drawn = parseFloat(getComputedStyle(el, '::before').width)
-      const icon = svgs.length ? Math.max(...svgs) : el.matches('[data-composer-more]') ? drawn || 0 : 0
+      const icon = svgs.length ? Math.max(...svgs) : 0
       const words = ((el as HTMLElement).innerText ?? '').replace(/\s/g, '').length > 2
       const tap: [number, number] = [Math.round(shown.at(-1)!.f.right - shown.at(-1)!.f.left), Math.round(shown.at(-1)!.f.bottom - shown.at(-1)!.f.top)]
       const was = store.get(el)
@@ -224,7 +223,7 @@ export async function sizesPass(page: Page, group: SizesGroup, size: { width: nu
     await at('Model menu', () => box.tap().then(() => page.locator('[data-composer] button').filter({ hasText: 'fake-small', visible: true }).first().tap()), menu)
     await at('Permissions menu', () => box.tap().then(() => page.locator('[data-composer] button[aria-label*="ermission" i]').first().tap()), menu)
     const more = page.locator('[data-composer-more]')
-    if (await more.isVisible()) await at('Message box, + menu', () => more.tap(), menu)
+    await at('Message box, + menu', () => more.tap(), menu)
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
     await at('Message box, files', async () => {
       await page.locator('[data-composer] input[type=file]').setInputFiles([
@@ -249,8 +248,7 @@ export async function sizesPass(page: Page, group: SizesGroup, size: { width: nu
     })
     await quietly(page.getByRole('button', { name: 'Skip', exact: true }).last().tap({ timeout: 2000 }))
     await at('Plan', async () => {
-      // Plan first is in the narrow box's + menu, or its mode menu.
-      await ((await more.isVisible()) ? more : page.locator('[data-composer] button[aria-label="Mode for your next message"]')).tap()
+      await more.tap()
       await page.locator('[role=menu] [role^=menuitem], [role=listbox] [role=option]').filter({ hasText: 'Plan first' }).first().tap()
       await page.keyboard.press('Escape')
       await send('Plan it', 'plan')
@@ -276,7 +274,7 @@ export async function sizesPass(page: Page, group: SizesGroup, size: { width: nu
       }, px)
     const more = page.locator('[data-composer-more]')
     const triggers: [string, Locator][] = [
-      ['+', (await more.isVisible()) ? more : page.locator('[data-composer] button[aria-label="Mode for your next message"]')],
+      ['+', more],
       ['Model', page.locator('[data-composer] button[aria-label="Model"], [data-composer] [role=combobox]').first()],
       ['Permissions', page.locator('[data-permission-chip]')],
     ]

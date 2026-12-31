@@ -97,11 +97,11 @@ test('a running step with no start of its own counts from when the window first 
 
 test('the running step’s name shimmers; once it’s done the time and the shimmer go', () => {
   render([USER, running(START)])
-  const name = [...container.querySelectorAll('span')].find((s) => s.textContent === 'Bash')!
+  const name = [...container.querySelectorAll('span')].find((s) => s.textContent === 'Run')!
   expect(name.className).toContain('shimmer')
   render([USER, { ...running(START), state: 'done', output: 'ok' } as Item], 'idle')
   expect(time()).toBeNull()
-  expect([...container.querySelectorAll('span')].find((s) => s.textContent === 'Bash')!.className).not.toContain('shimmer')
+  expect([...container.querySelectorAll('span')].find((s) => s.textContent === 'Ran')!.className).not.toContain('shimmer')
 })
 
 test('while it thinks, the row shows its newest line beside Thinking…; once over, just Thought', () => {

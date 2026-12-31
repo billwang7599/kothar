@@ -57,6 +57,7 @@ A `ExtensionPanel` has:
 | `title` | The tab's name: its tooltip and accessible name, and the heading at the top of the panel while it's open. |
 | `icon` | Optional. The panel's icon in the sidebars' rows of icons (a tab's, or a launcher's): any [icon](#icons), Kothar's or the extension's own. Without one, or with a name that's neither, the tab shows the title's first letter. |
 | `shown(chat, context)` | Optional. Whether this chat gets the tab. Without it, every chat does. |
+| `empty(chat, context)` | Optional, tabs only. `true` while the tab has nothing in it yet, such as a chat with no plan: its icon stays out of the sidebars' tabs until this says `false`. The tab still opens from **⌘P**, its shortcut and [`host.showPanel`](host.md), and its icon stays while it's open, so `render` should still say how to fill it. Without it, the icon always shows. Keep it quick: it's asked whenever `shown` is. |
 | `render(chat, context)` | Returns the panel's view, or a promise of one. If it throws, the panel says **Couldn't show** and its title, with the error folded under **Details** and a **Retry** button. |
 | `onAction(action, chat, context)` | Optional. Called when the user clicks something with an `action` in the panel. If it throws for a form's submit, the error shows in that form ([Forms](#forms)); otherwise it shows as a notice. |
 | `onOpen(chat, context)` | Optional, popups and docks. The user opened the panel from its launcher or its keys: start where a fresh look starts, such as the list, rather than the item open last. Called before it draws; a throw shows as an error and the panel still draws. It isn't called when your extension opens the panel ([`host.showPanel`](host.md)), nor for a button's, a row's or a note's popup, whose action came first and picked what it shows. See [Opening fresh](#opening-fresh). |
@@ -71,7 +72,7 @@ When the panel redraws:
 - When the user opens the tab, popup or dock (after `onOpen`, if they opened it from its launcher or keys).
 - After each `onAction` finishes. Kothar waits for its promise, then calls `render` again.
 - When the extension calls [`host.refresh(chatId)`](host.md#refresh). Call it when what the panel shows changes on its
-  own, such as when a process prints output. `refresh` also asks `shown` again, so a tab can appear or disappear.
+  own, such as when a process prints output. `refresh` also asks `shown` and `empty` again, so a tab can appear or disappear.
 
 List `panels` in the manifest's `uses`.
 
@@ -1201,16 +1202,16 @@ List `panels` in the manifest's `uses` for `noteViews`.
 
 ## Composer modes
 
-`composerToggles` adds modes to the composer's **mode picker**, the menu beside the thinking level, such as **Deep
+`composerToggles` adds modes to the message box's **+** menu, under Attach files…, such as **Deep
 research** or **Plan first**. Every extension uses this same field, core or installed: Kothar has no list of its
-own, and the picker shows whatever modes the extensions that are on offer in the chat. (The field is called
+own, and the menu shows whatever modes the extensions that are on offer in the chat. (The field is called
 `composerToggles` for historical reasons; each entry is one mode.)
 
 How modes behave:
 
 - **One at a time.** Picking a mode turns any other mode off, including another extension's, and each `onChange`
-  hears about it. Picking the picked mode again, or **No mode**, clears it.
-- **One-shot.** The next message the user sends takes the mode, and the picker goes back to no mode. If the message
+  hears about it. The picked one shows beside the + as a chip with its name; its ×, or picking it again, clears it.
+- **One-shot.** The next message the user sends takes the mode, and the box goes back to no mode. If the message
   is queued behind a running turn, the mode waits with it. If it can't be sent, the mode stays picked.
 - **On for that message's turn.** `host.toggled(chatId, id)` is true while the mode is picked and throughout the turn
   its message starts, including in your tools, `turnOptions` and `instructions`. When that turn ends, it's off. Sent
@@ -1259,10 +1260,10 @@ const terse: Extension = {
 | Field | What it is |
 |---|---|
 | `id` | Unique within the extension. Another extension may use the same id. |
-| `label` | Short; shown in the picker and on it while picked. |
+| `label` | Short; shown in the menu, and on the chip while picked. |
 | `icon?` | Any [icon](#icons). Without one, the label shows alone. |
 | `hint?` | One line under the label in the menu, saying what the mode does. |
-| `activeHint?` | Shown on hover over the picker while the mode is picked. Defaults to `hint`, then `label`. |
+| `activeHint?` | Shown on hover over the chip while the mode is picked. Defaults to `hint`, then `label`. |
 | `prefix?` | Text put before the message the mode is sent with. The log keeps what the user typed. |
 | `default?` | Picked in a chat that has never set it, until its first message takes it. |
 | `shown(chat, context)` | Optional. Whether this chat lists the mode. `chat.extension` is set in an extension's own chat: to leave out subagents, check `chat.worker`, not `chat.extension`. |

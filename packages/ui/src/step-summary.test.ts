@@ -19,7 +19,7 @@ const tool = (name: string, summary: string, toolKind?: ToolKind, path?: string)
 describe('stepSummary', () => {
   test('names what happened, the most telling first', () => {
     expect(stepSummary([tool('Read', 'a.ts', 'read'), tool('Edit', 'a.ts', 'edit'), tool('Bash', 'npm test', 'shell')])).toBe(
-      'Edited 1 file, ran 1 command, 1 more step',
+      'Edited 1 file, ran 1 command',
     )
     expect(stepSummary([tool('Bash', 'ls', 'shell'), tool('Edit', 'b.ts', 'edit')])).toBe('Edited 1 file, ran 1 command')
   })
@@ -35,7 +35,7 @@ describe('stepSummary', () => {
     )
   })
 
-  test('only two kinds are named; the rest are counted as more steps', () => {
+  test('only the two most telling kinds are named', () => {
     const steps = [
       tool('Edit', 'a.ts', 'edit'),
       tool('Bash', 'npm test', 'shell'),
@@ -43,15 +43,15 @@ describe('stepSummary', () => {
       tool('Read', 'c.ts', 'read'),
       tool('Read', 'd.ts', 'read'),
     ]
-    expect(stepSummary(steps)).toBe('Edited 1 file, ran 1 command, 3 more steps')
+    expect(stepSummary(steps)).toBe('Edited 1 file, ran 1 command')
   })
 
-  test('thinking is named only when it was all there was; other steps add to the count', () => {
+  test('thinking is named only when it was all there was; other steps are counted only without a call', () => {
     const thinking: Item = { kind: 'thinking', text: 'Hmm.' }
     const note: Item = { kind: 'note', text: 'Saved to memory' }
     expect(stepSummary([thinking, thinking])).toBe('Thought')
     expect(stepSummary([thinking, tool('Bash', 'ls', 'shell')])).toBe('Ran 1 command')
-    expect(stepSummary([tool('Bash', 'ls', 'shell'), note])).toBe('Ran 1 command, 1 more step')
+    expect(stepSummary([tool('Bash', 'ls', 'shell'), note])).toBe('Ran 1 command')
     expect(stepSummary([note, note])).toBe('2 steps')
   })
 

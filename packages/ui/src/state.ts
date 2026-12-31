@@ -118,7 +118,8 @@ export type Item =
       elsewhere?: true
     }
   // errorKind: why it failed, when the entry says (error-words.ts reads the text otherwise).
-  | { kind: 'error'; text: string; errorKind?: TurnErrorKind; entry?: number }
+  // byUser: the user's own Stop (a quit is saved as "Interrupted" too).
+  | { kind: 'error'; text: string; errorKind?: TurnErrorKind; byUser?: true; entry?: number }
   // extension and panel: clicking the note opens that extension's panel, then sends it action. card: drawn as a card,
   // kept in view when the turn's steps fold.
   // view: a live card the extension draws (ExtensionNoteView).
@@ -494,7 +495,7 @@ function withEntry(items: Item[], entry: Shown, logged?: number): Item[] {
             : i,
       )
       if (!entry.error) return settled
-      return [...settled, { kind: 'error', text: entry.error, ...(entry.errorKind && { errorKind: entry.errorKind }), ...at }]
+      return [...settled, { kind: 'error', text: entry.error, ...(entry.errorKind && { errorKind: entry.errorKind }), ...('byUser' in entry && { byUser: true as const }), ...at }]
     }
     case 'extension.note': {
       const { text, extension, panel, action, card, view, replacesError, reviewed } = entry

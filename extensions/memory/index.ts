@@ -15,6 +15,9 @@ import { dateOf, FULL_MESSAGES, FULL_MESSAGES_MAX, FULL_MESSAGES_MIN, nextFull, 
 // Memory: the extension as Kothar sees it (its settings, tools, prompts, panels and hooks), each handed to one of two
 // services: a chat's older messages as summaries (summaries-service.ts), and the rules it keeps (learned-service.ts).
 
+// In the extension's own storage while How memory works is unfolded in the Memory tab (a dot file, as list-sort.ts's).
+const HOW_OPEN_FILE = '.how-open'
+
 // Options for tests and kothar-bench; Kothar loads the default export.
 export type MemoryExtensionOptions = SummariesOptions & LearnedOptions
 
@@ -47,6 +50,19 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     learned: (chat, context) => learned.section.renderLearned(chat, context),
     learnedAction: (action, chat, context) => learned.section.onAction(action, chat, context),
     rolling: (context, chatId, messages) => summaries.rollingOf(remember(context), chatId, messages),
+    // One choice for every chat: whoever wants the map wants it everywhere. The file is there while it's unfolded.
+    howOpen(context) {
+      try {
+        return remember(context).storage.read(HOW_OPEN_FILE) !== undefined
+      } catch {
+        return false // Unreadable: folded, as it starts.
+      }
+    },
+    setHowOpen(context, open) {
+      const { storage } = remember(context)
+      if (open) storage.write(HOW_OPEN_FILE, 'How memory works is unfolded in the Memory tab.\n')
+      else storage.remove(HOW_OPEN_FILE)
+    },
   })
 
   return {

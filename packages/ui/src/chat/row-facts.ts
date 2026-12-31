@@ -1,6 +1,6 @@
 // What a transcript row reads from its chat, so a row redraws only when that changes, not on every new item.
 import { createContext, type RefObject } from 'react'
-import type { ChatView, Item } from '../state.ts'
+import { failedStep, type ChatView, type Item } from '../state.ts'
 import { kotharToolName } from '../tool-labels.ts'
 import { runningFrom } from './message-menu.tsx'
 
@@ -63,6 +63,8 @@ type Facts = {
   // The subagents (chat ids) whose report is in the loaded chat: their Started subagent row stops saying the task,
   // which the report's heading says (startedReported).
   reported: ReadonlySet<string>
+  // The failed steps the agent didn't get past (stuckOf): only these stay loud.
+  stuck: ReadonlySet<Item>
 }
 
 /** What separates replies: the user's message or a report, as the core's Delete reads a reply's ends (isInput). */
@@ -137,6 +139,30 @@ function repeatsOf(items: readonly Item[]): Set<Item> {
   return repeats
 }
 
+/**
+ * The failed steps an error ended the turn on: those since the agent's last words before it. The agent got past every
+ * other one (it said or finished something after, or the turn ended well), or may yet while it works. Decided by what
+ * ended the turn, so it only changes at the reply's foot and nothing further up moves.
+ */
+function stuckOf(items: readonly Item[]): Set<Item> {
+  const stuck = new Set<Item>()
+  // Walking back: whether an error ends the turn, and still nothing said before it.
+  let ended = false
+  let foot = true
+  for (const item of items.toReversed()) {
+    if (isInput(item)) {
+      foot = true
+      ended = false
+    } else if (item.kind === 'text') foot = ended = false
+    else if (item.kind === 'error') ended ||= foot
+    else if (item.kind === 'tool') {
+      foot = false
+      if (ended && failedStep(item)) stuck.add(item)
+    }
+  }
+  return stuck
+}
+
 const facts = new WeakMap<ChatView, Facts>()
 
 /** What rows read of the chat's items, worked out once per change of the chat however many rows ask. */
@@ -162,6 +188,7 @@ export function liveFacts(chat: ChatView): Facts {
       ? new Map([...[...replyTailsOf(chat.window.items, true).keys()].map((tail) => [tail, undefined] as const), ...replyTailsOf(items, chat.status === 'idle')])
       : replyTailsOf(items, chat.status === 'idle'),
     repeats: chat.window ? new Set([...repeatsOf(chat.window.items), ...repeatsOf(items)]) : repeatsOf(items),
+    stuck: chat.window ? new Set([...stuckOf(chat.window.items), ...stuckOf(items)]) : stuckOf(items),
     reported: new Set(
       [...(chat.window?.items ?? []), ...items].flatMap((i) => (i.kind === 'report' && i.from === undefined && !i.space ? [i.chatId] : [])),
     ),
@@ -197,7 +224,8 @@ function standing(chat: ChatView, item: Item) {
     (f.replyTails.has(item) ? 32 : 0) |
     (f.repeats.has(item) ? 64 : 0) |
     (startedReported(chat, item) ? 128 : 0) |
-    (item === f.thinking ? 256 : 0)
+    (item === f.thinking ? 256 : 0) |
+    (f.stuck.has(item) ? 512 : 0)
   ) + (statusShown(chat, item) ? `:${chat.status}` : '')
 }
 

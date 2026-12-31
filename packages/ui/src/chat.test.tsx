@@ -333,7 +333,7 @@ test('a streaming reply comes in without a rise: nothing moves its first line as
 
 test('a running tool shows how long it has run in its own row, with no dots', () => {
   render({ status: 'running', items: [USER, tool('running')] })
-  const row = [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Bash'))!
+  const row = [...container.querySelectorAll('button')].find((b) => b.textContent!.startsWith('Run'))!
   expect(row.querySelector('[data-running-time]')!.textContent).toMatch(/^Running for \d+s$/)
   expect(row.querySelector('[aria-label="running"]')).toBeNull()
   act(() => row.click())
@@ -647,7 +647,7 @@ test('a turn that ended without a reply keeps its last line below the fold, and 
   expect(container.textContent).toContain('Interrupted')
   render({ items: [USER, tool('done'), { kind: 'text', text: 'Done' }] })
   expect(foldButton()).toBeUndefined()
-  expect(rowButtons().map((b) => b.textContent)).toEqual([expect.stringContaining('Bash')])
+  expect(rowButtons().map((b) => b.textContent)).toEqual([expect.stringContaining('Ran')])
 })
 
 test('thinking and tool calls show unfolded by default from Settings, the one place that chooses it, for every chat', () => {
@@ -679,7 +679,24 @@ test('thinking and tool calls show unfolded by default from Settings, the one pl
   reloadSteps()
 })
 
-test("a permission shows on its tool's row: the prompt under it while pending, then a verdict badge", async () => {
+test('a waiting approval shows once: its step’s row waits for the answer, unless it carries the change it asks to make', () => {
+  const asked = { requestId: 'r1', name: 'Edit', toolKind: 'edit' as const, summary: 'a.ts', path: 'a.ts', input: {}, outcome: 'pending' as const }
+  const step = (more: object = {}): Item => tool('waiting', '', { summary: 'a.ts', toolKind: 'edit', permission: asked, ...more })
+  const card = () => container.querySelector('[data-request]')
+  render({ status: 'waiting', items: [USER, step()] })
+  expect(card()).not.toBeNull()
+  expect(rowButtons()).toHaveLength(0)
+  expect(container.textContent).not.toContain('Waiting for approval')
+  render({ status: 'waiting', items: [USER, step({ diffs: [{ path: 'a.ts', hunks: [{ newStart: 1, lines: ['+x'] }], added: 1, removed: 0 }] })] })
+  expect(card()).not.toBeNull()
+  expect(rowButtons()).toHaveLength(1)
+  // Left unanswered as the turn ended: the row is back, with no card.
+  render({ status: 'idle', items: [USER, step({ state: 'stopped', permission: { ...asked, outcome: 'cancelled' } })] })
+  expect(card()).toBeNull()
+  expect(rowButtons()).toHaveLength(1)
+})
+
+test("a permission is its card while pending, then its tool's row with a verdict badge", async () => {
   const asked = { requestId: 'r1', name: 'Bash', summary: 'ls', input: { command: 'ls' } }
   type Outcome = 'pending' | 'allowed' | 'denied'
   const withVerdict = (toolId: string, outcome: Outcome, auto?: true, toolKind: ToolKind = 'shell'): Item =>
@@ -689,11 +706,8 @@ test("a permission shows on its tool's row: the prompt under it while pending, t
     })
   const sent: ClientMessage[] = []
   render({ status: 'waiting', items: [USER, withVerdict('t1', 'pending')] }, (m) => sent.push(m))
-  const [row] = rowButtons()
-  expect(rowButtons()).toHaveLength(1)
-  expect(row!.textContent).toContain('Waiting for approval')
+  expect(rowButtons()).toHaveLength(0)
   const approve = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Approve')!
-  expect(before(row!, approve)).toBe(true)
   act(() => approve.click())
   expect(sent.at(-1)).toEqual({ type: 'permission.respond', chatId: 'c1', requestId: 'r-t1', allow: true })
 
@@ -743,7 +757,8 @@ test('a permission without a tool row keeps a row of its own, with the same badg
   }
   render({ status: 'running', items: [USER, permission] })
   const [row] = rowButtons()
-  expect(row!.textContent).toContain('Write')
+  // What it asked to do, never that it did.
+  expect(row!.textContent).toContain('Edit/x.ts')
   expect(row!.querySelector('[data-verdict]')?.textContent).toBe('Denied')
 })
 
@@ -1159,7 +1174,7 @@ test('an answered question shrinks to a row of its answers, which folds with the
   act(() => row.click())
   expect(container.textContent).toContain(SECTIONS)
   render({ status: 'idle', items })
-  expect(foldButton()?.textContent).toBe('Ran 1 command, 1 more step')
+  expect(foldButton()?.textContent).toBe('Ran 1 command')
   render({ status: 'running', items: [USER, question({ outcome: 'skipped' })] })
   expect(rowButtons()[0]!.querySelector('[data-verdict]')?.textContent).toBe('Skipped')
 })
@@ -1169,7 +1184,7 @@ test('with steps folded, a question waiting for an answer keeps its turn unfolde
   render({ status: 'waiting', items: [USER, ...steps, question()] })
   expect(foldButton()).toBeUndefined()
   const [first] = rowButtons()
-  expect(first!.textContent).toContain('Bash')
+  expect(first!.textContent).toContain('Ran')
   expect(card()).not.toBeNull()
   expect(before(first!, card()!)).toBe(true)
   const composer = container.querySelector('textarea')!
@@ -1957,7 +1972,7 @@ test('while a turn runs, Enter steers when the engine can and ⌥Enter queues; o
   const sent: ClientMessage[] = []
   const shimmer = () => container.querySelector('[data-composer] .shimmer')?.textContent
   render({ status: 'running', steers: true, items: [USER] }, (m) => sent.push(m), { steering: true })
-  expect(shimmer()).toBe('Working… Type to add to this turn')
+  expect(shimmer()).toBe('Type to add to this turn')
   type('use y')
   type('then z', { altKey: true })
   render({ status: 'running', items: [USER] }, (m) => sent.push(m))
@@ -2244,114 +2259,87 @@ test("extensions' message details fold under the messages they list, closed what
   act(() => showStepsByDefault(false))
 })
 
-describe('the mode picker', () => {
+describe('the + in the message box', () => {
   const research = { extension: 'deep-research', id: 'research', label: 'Deep research', icon: 'search' as const, on: false, hint: 'Research your next message in depth' }
   const plan = { extension: 'plan', id: 'plan', label: 'Plan first', icon: 'book' as const, on: false, hint: 'The agent only reads and proposes a plan' }
-  const trigger = () => container.querySelector<HTMLButtonElement>('[data-mode-picker]')
+  const trigger = () => container.querySelector<HTMLButtonElement>('[data-composer-more]')!
+  const chip = () => container.querySelector<HTMLElement>('[data-mode-chip]')
   const open = () =>
     act(() => {
-      trigger()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      trigger().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     })
   const items = () => [...document.querySelectorAll<HTMLElement>('[data-mode]')]
   const item = (key: string) => items().find((i) => i.dataset.mode === key)!
   const show = (toggles: ComposerToggleInfo[], send: (m: ClientMessage) => void = () => {}, chatId = 'c1') =>
     render({}, send, { extensionUi: { chatId, panels: [], commands: [], toggles } })
 
-  test('is one menu beside the thinking level, not chips beside Attach, listing every mode extensions offer', () => {
+  test('is the box’s one button for files and modes at every width, listing every mode extensions offer', () => {
     // A mode from any extension, stock or installed, is listed the same way.
     const shout = { extension: 'shouty', id: 'shout', label: 'Shout', on: false }
     show([research, plan, shout])
-    expect(container.querySelectorAll('[data-composer-toggle]')).toHaveLength(0)
-    const right = container.querySelector<HTMLElement>('[data-composer-toolbar] [data-composer-right]')!
-    expect(right.contains(trigger())).toBe(true)
-    expect(trigger()!.textContent).toContain('Mode')
+    expect(container.querySelector('[data-composer-toolbar] button')).toBe(trigger())
+    expect(trigger().className).not.toMatch(/hidden|@max/)
+    expect(container.querySelectorAll('[data-composer-toolbar] [aria-label^="Attach files"]')).toHaveLength(1)
     open()
-    expect(items().map((i) => i.textContent)).toEqual([
-      'No mode',
-      expect.stringContaining('Deep research'),
-      expect.stringContaining('Plan first'),
-      'Shout',
-    ])
-    // The current choice is ticked, and says so to screen readers.
-    expect(items().map((i) => i.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false'])
+    expect(document.querySelector('[role^="menuitem"]')!.textContent).toBe('Attach files…')
+    expect(items().map((i) => i.textContent)).toEqual([expect.stringContaining('Deep research'), expect.stringContaining('Plan first'), 'Shout'])
+    expect(items().map((i) => i.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false'])
     expect(item('deep-research\nresearch').textContent).toContain('Research your next message in depth')
   })
 
-  test('picking a mode asks the core for it; picking it again, or No mode, clears it', () => {
+  test('Attach files… opens the file picker', () => {
+    show([plan])
+    const picked = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+    open()
+    act(() => document.querySelector<HTMLElement>('[role^="menuitem"]')!.click())
+    expect(picked).toHaveBeenCalledOnce()
+    picked.mockRestore()
+  })
+
+  test('picking a mode asks the core for it, and it shows as a chip; its ×, or picking it again, clears it', () => {
     const sent: ClientMessage[] = []
+    const off = { type: 'extension.toggle', chatId: 'c1', extension: 'plan', toggle: 'plan', on: false }
     show([research, plan], (m) => sent.push(m))
+    expect(chip()).toBeNull()
     open()
     act(() => item('plan\nplan').click())
-    expect(sent.at(-1)).toEqual({ type: 'extension.toggle', chatId: 'c1', extension: 'plan', toggle: 'plan', on: true })
-    // The core turns the other off and says so; the picker shows the one that's on.
+    expect(sent.at(-1)).toEqual({ ...off, on: true })
+    // The core turns the other off and says so; the box shows the one that's on.
     show([research, { ...plan, on: true }], (m) => sent.push(m))
-    expect(trigger()!.textContent).toContain('Plan first')
-    expect(trigger()!.getAttribute('aria-label')).toBe('Mode: Plan first')
+    expect(chip()!.textContent).toBe('Plan first')
     open()
+    expect(items().filter((i) => i.getAttribute('aria-checked') === 'true').map((i) => i.dataset.mode)).toEqual(['plan\nplan'])
     act(() => item('plan\nplan').click())
-    expect(sent.at(-1)).toEqual({ type: 'extension.toggle', chatId: 'c1', extension: 'plan', toggle: 'plan', on: false })
-    open()
-    act(() => item('').click())
-    expect(sent.at(-1)).toEqual({ type: 'extension.toggle', chatId: 'c1', extension: 'plan', toggle: 'plan', on: false })
+    expect(sent.at(-1)).toEqual(off)
+    sent.length = 0
+    act(() => chip()!.querySelector<HTMLButtonElement>('button[aria-label="Turn off Plan first"]')!.click())
+    expect(sent.at(-1)).toEqual(off)
+    // The × goes with the mode, so focus goes to the box.
+    expect(document.activeElement).toBe(container.querySelector('[data-composer] textarea'))
   })
 
-  test('selecting one shows only that one as picked', () => {
+  test('the chip goes once the core says the message took the mode', () => {
     show([{ ...research, on: true }, plan])
-    open()
-    const ticked = items().filter((i) => i.getAttribute('aria-checked') === 'true')
-    expect(ticked.map((i) => i.dataset.mode)).toEqual(['deep-research\nresearch'])
-  })
-
-  test('goes back to no mode once the core says the message took it', () => {
-    show([{ ...research, on: true }, plan])
-    expect(trigger()!.textContent).toContain('Deep research')
+    expect(chip()!.textContent).toBe('Deep research')
     show([research, plan])
-    expect(trigger()!.textContent).not.toContain('Deep research')
-    expect(trigger()!.getAttribute('aria-label')).toBe('Mode for your next message')
+    expect(chip()).toBeNull()
   })
 
-  test('is hidden when no extension offers a mode, and for another chat', () => {
-    show([])
-    expect(trigger()).toBeNull()
-    show([research], () => {}, 'other')
-    expect(trigger()).toBeNull()
+  test('offers files alone when no extension offers a mode, and for another chat', () => {
+    for (const [toggles, chatId] of [[[], 'c1'], [[{ ...research, on: true }], 'other']] as const) {
+      show([...toggles], () => {}, chatId)
+      expect(chip()).toBeNull()
+      open()
+      expect([...document.querySelectorAll('[role^="menuitem"]')].map((i) => i.textContent)).toEqual(['Attach files…'])
+      act(() => root.render(<></>))
+    }
   })
 
-  test('shows only its icon, with no box, keeping its name for screen readers and the hint; a picked mode is tinted', () => {
+  test("its tooltip opens to its left, outside the box, so it never covers the placeholder or what's typed", () => {
     show([research])
-    expect(trigger()!.querySelector('span')!.className).toContain('sr-only')
-    expect(trigger()!.className.split(' ')).not.toContain('border')
-    expect(trigger()!.className).not.toContain('text-accent')
-    show([{ ...research, on: true, activeHint: 'Your next message starts deep research' }])
-    expect(trigger()!.querySelector('span')!.className).toContain('sr-only')
-    expect(trigger()!.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
-    expect(trigger()!.hasAttribute('data-hint')).toBe(true)
-    expect(trigger()!.className).toContain('text-accent')
-  })
-
-  test("Attach's tooltip opens to its left, outside the box, so it never covers the placeholder or what's typed", () => {
-    show([research])
-    const attach = container.querySelector<HTMLButtonElement>('button[aria-label="Attach files"]')!
     act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })))
-    act(() => attach.focus())
-    const tip = document.querySelector('[role="tooltip"]')!
-    expect(tip.textContent).toBe('Attach files')
-    expect(tip.closest('[data-side]')!.getAttribute('data-side')).toBe('left')
-  })
-
-  test('in a narrow composer, it and Attach move into one ⋯ menu that lists the modes', () => {
-    const sent: ClientMessage[] = []
-    show([research, plan], (m) => sent.push(m))
-    expect(trigger()!.className).toContain('@max-[380px]:hidden')
-    expect(container.querySelector('button[aria-label="Attach files"]')!.className).toContain('@max-[380px]:hidden')
-    const more = container.querySelector<HTMLButtonElement>('[data-composer-more]')!
-    expect(more.className).toContain('@max-[380px]:grid')
-    act(() => {
-      more.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    })
-    expect(document.body.textContent).toContain('Attach files…')
-    act(() => item('deep-research\nresearch').click())
-    expect(sent.at(-1)).toEqual({ type: 'extension.toggle', chatId: 'c1', extension: 'deep-research', toggle: 'research', on: true })
+    act(() => trigger().focus())
+    expect(document.querySelector('[role="tooltip"]')!.closest('[data-side]')!.getAttribute('data-side')).toBe('left')
   })
 })
 

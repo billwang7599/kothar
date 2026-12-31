@@ -84,6 +84,36 @@ function render(chatId: string, ui: State['extensionUi'] = { chatId, panels, com
 const selected = () => host.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('aria-label')
 const tab = (name: string) => [...host.querySelectorAll('[role="tab"]')].find((t) => t.getAttribute('aria-label') === name) as HTMLElement
 
+const PLAN = 'extension:plan/plan'
+const withPlan = (empty: boolean) => [...panels, { extension: 'plan', id: 'plan', title: 'Plan', ...(empty && { empty: true as const }) }] as PanelTab[]
+const row = () => [...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))
+
+test('a tab with nothing in it is out of the row until it has something, and never takes the open tab’s place', () => {
+  render('code', { chatId: 'code', panels: withPlan(true), commands: [] })
+  expect(row()).toEqual(['Memory', 'Changes'])
+  render('code', { chatId: 'code', panels: withPlan(false), commands: [] })
+  expect(row()).toEqual(['Memory', 'Changes', 'Plan'])
+  expect(selected()).toBe('Memory')
+})
+
+test('an empty tab still opens when asked for (⌘P), there and only there', () => {
+  render('code', { chatId: 'code', panels: withPlan(true), commands: [] })
+  act(() => void choosePanelTab(PLAN, 'code'))
+  expect(selected()).toBe('Plan')
+  expect(sent.at(-1)).toMatchObject({ type: 'extension.panel.get', extension: 'plan' })
+  // Another space, with no tab of its own, opens on one with something in it rather than the last chosen, empty here.
+  render('research', { chatId: 'research', panels: withPlan(true), commands: [] })
+  expect(selected()).toBe('Memory')
+  expect(row()).toEqual(['Memory', 'Changes'])
+  // It has a plan: the last tab chosen opens, as ever.
+  render('research', { chatId: 'research', panels: withPlan(false), commands: [] })
+  expect(selected()).toBe('Plan')
+  // Left for another tab, its icon goes again.
+  render('code', { chatId: 'code', panels: withPlan(true), commands: [] })
+  act(() => tab('Changes').click())
+  expect(row()).toEqual(['Memory', 'Changes'])
+})
+
 test('each space comes back to its own right-sidebar tab', () => {
   render('code')
   act(() => tab('Changes').click())

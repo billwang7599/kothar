@@ -99,6 +99,22 @@ describe('Plan', () => {
     expect(t.chatOf(id).status).toBe('waiting')
   })
 
+  it('the Plan tab counts as empty until the chat has a plan', async () => {
+    const t = await start()
+    const id = t.create('Space')
+    const empty = () => {
+      const last = t.replies.findLast((m) => m.type === 'chat.extensions' && m.chatId === id)
+      return last?.type === 'chat.extensions' ? last.panels.find((p) => p.extension === 'plan' && !p.placement)?.empty : undefined
+    }
+    t.handle({ type: 'context.get', chatId: id })
+    expect(empty()).toBe(true)
+    t.flip(id, true)
+    t.send(id, 'Add dark mode', t.submit())
+    await t.waiting(id)
+    t.replies.length = 0
+    expect(empty()).toBeUndefined()
+  })
+
   it('Edit and Choose steps open their forms in place of the plan on its card, still waiting', async () => {
     const t = await start()
     const id = t.create('Space')
@@ -116,25 +132,25 @@ describe('Plan', () => {
     expect(t.chatOf(id).status).toBe('waiting')
   })
 
-  it('a waiting plan’s files, risks and tests are flat folds in its card, not boxes inside the box', async () => {
+  it('a waiting plan’s files, risks and tests are flat folds in its card, with only its risks open: the choices stay in view', async () => {
     const t = await start()
     const id = t.create('Space')
     t.flip(id, true)
     t.send(id, 'Add dark mode', t.submit(PLAN))
     await t.waiting(id)
-    const folds: { type: string; title?: string }[] = []
+    const folds: { type: string; title?: string; open?: boolean }[] = []
     const walk = (v: unknown): void => {
       if (Array.isArray(v)) return v.forEach(walk)
       if (!v || typeof v !== 'object') return
-      const node = v as { type?: string; title?: string }
-      if (node.type === 'card' || node.type === 'section') folds.push({ type: node.type, title: node.title })
+      const node = v as { type?: string; title?: string; open?: boolean }
+      if (node.type === 'card' || node.type === 'section') folds.push({ type: node.type, title: node.title, open: node.open ?? true })
       Object.values(v).forEach(walk)
     }
     walk(await t.card(id))
     expect(folds).toEqual([
-      { type: 'section', title: 'Files (2)' },
-      { type: 'section', title: 'Risks (1)' },
-      { type: 'section', title: 'Tests' },
+      { type: 'section', title: 'Files (2)', open: false },
+      { type: 'section', title: 'Risks (1)', open: true },
+      { type: 'section', title: 'Tests', open: false },
     ])
   })
 
@@ -352,11 +368,11 @@ describe('Plan', () => {
     expect(t.stored(id)?.status).toBe('proposed')
   })
 
-  it('with no plan, the tab says so in one line, with the Mode menu, the one switch for Plan first, on hover', async () => {
+  it('with no plan, the tab says so in one line, with the + menu, the one switch for Plan first, on hover', async () => {
     const t = await start()
     const id = t.create('Space')
     const empty = await t.panel(id)
-    expect(empty).toEqual({ type: 'text', text: 'No plan yet', tone: 'muted', small: true, hint: expect.stringContaining('Mode menu') })
+    expect(empty).toEqual({ type: 'text', text: 'No plan yet', tone: 'muted', small: true, hint: expect.stringContaining('+ menu') })
   })
 
   it('a title keeps its weight when the plan is approved, and shows code without its backticks', async () => {

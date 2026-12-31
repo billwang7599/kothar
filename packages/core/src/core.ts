@@ -1766,7 +1766,7 @@ function assembleCore(options: {
       // Removing a message open to edit lets the rest of the queue go (turn-queue.ts editQueued).
       if (removed.some((q) => q.editing)) letGo(chat)
     },
-    interrupt,
+    interrupt: (chat, force) => interrupt(chat, force, true, true),
     respond,
     answer,
     answeredAlready,

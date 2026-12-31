@@ -9,7 +9,7 @@ subagents that search and read the web, and only claims backed by a quote found 
 
 ## Start one
 
-- Turn on **Research** in the message box's mode menu and send your question, or
+- Turn on **Research** in the message box's **+** menu and send your question, or
 - open the **Research** launcher (⌘⇧D) and click **New research**, or
 - ask an agent; it can start one with its `deep_research` tool.
 

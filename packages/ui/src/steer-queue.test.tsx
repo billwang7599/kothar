@@ -107,7 +107,7 @@ describe('composerWords', () => {
       hint: 'Enter to send · Shift+Enter for a new line',
     })
     expect(composerWords({ status: 'running', steers: true, questionWaits: false }, true)).toEqual({
-      placeholder: 'Working… Type to add to this turn',
+      placeholder: 'Type to add to this turn',
       hint: 'Adds it to this turn · ⌥↩\uFE0E queues · Esc stops',
     })
     expect(composerWords({ status: 'waiting', steers: true, questionWaits: true }, false)).toEqual({
@@ -160,10 +160,9 @@ describe('the composer', () => {
     renderComposer()
     expect(placeholder()).toBe('Message')
     expect(container.querySelector('[data-composer-teach]')).toBeNull()
-    // More stands in for Attach (and the modes) only in a narrow box; CSS hides one or the other.
-    expect(buttons()).toEqual(['Attach files', 'More', 'Send'])
+    expect(buttons()).toEqual(['Attach files or pick a mode', 'Send'])
     type('hi')
-    expect(buttons()).toEqual(['Attach files', 'More', 'Send'])
+    expect(buttons()).toEqual(['Attach files or pick a mode', 'Send'])
     expect(container.querySelector('[data-send-menu]')).toBeNull()
   })
 
@@ -175,17 +174,17 @@ describe('the composer', () => {
   ] as const)('%s (steers: %s): one round button, Stop while the box is empty and Send once something is typed', (status, steers) => {
     renderComposer({ status, steers })
     const stopName = status === 'stopping' ? 'Stopping…' : 'Stop'
-    expect(buttons()).toEqual(['Attach files', 'More', stopName])
+    expect(buttons()).toEqual(['Attach files or pick a mode', stopName])
     expect(disabled(stopName)).toBe(false)
     const slot = container.querySelector('[data-send-or-stop]')!
     type('more')
-    expect(buttons()).toEqual(['Attach files', 'More', 'Send'])
+    expect(buttons()).toEqual(['Attach files or pick a mode', 'Send'])
     expect(disabled('Send')).toBe(false)
     // The same button: focus and its place in the row stay; only its face and name change.
     expect(container.querySelector('[data-send-or-stop]')).toBe(slot)
     expect(slot.getAttribute('data-send-or-stop')).toBe('send')
     type('   ')
-    expect(buttons()).toEqual(['Attach files', 'More', stopName])
+    expect(buttons()).toEqual(['Attach files or pick a mode', stopName])
     expect(container.querySelector('[data-composer-teach]')).toBeNull()
     expect(buttonNamed('Steer')).toBeUndefined()
     expect(buttonNamed('Queue')).toBeUndefined()
@@ -269,7 +268,7 @@ describe('the composer', () => {
 
   test('running on a steering engine: Send steers, like Enter; ⌥Enter queues', () => {
     const { submit } = renderComposer({ status: 'running', steers: true })
-    expect(placeholder()).toBe('Working… Type to add to this turn')
+    expect(placeholder()).toBe('Type to add to this turn')
     type('use y')
     act(() => buttonNamed('Send')!.click())
     type('then z')
@@ -286,7 +285,7 @@ describe('the composer', () => {
   test('with Plan first picked, says it goes after this turn, unless the turn is in it too; ⌘Enter sends it now', () => {
     const plan = (on: boolean): ComposerToggleInfo[] => [{ extension: 'plan', id: 'plan', label: 'Plan first', on }]
     const after = 'Working… Enter sends it after this turn'
-    const into = 'Working… Type to add to this turn'
+    const into = 'Type to add to this turn'
     renderComposer({ status: 'running', steers: true, toggles: plan(false) })
     expect(placeholder()).toBe(into)
     renderComposer({ status: 'running', steers: true, toggles: plan(true), turnModes: ['plan\nplan'] })

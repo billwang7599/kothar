@@ -123,6 +123,14 @@ describe('a turn error in plain words', () => {
     expect(container.querySelector('[role="alert"]')).toBeNull()
   })
 
+  test('the user’s own Stop says so; a stop that wasn’t theirs, or that the log can’t tell, doesn’t', () => {
+    const stopped = { kind: 'error', text: 'Interrupted', errorKind: 'interrupted' } as const
+    item({ ...stopped, byUser: true })
+    expect(container.textContent).toBe('You stopped this')
+    item(stopped)
+    expect(container.textContent).toBe('Interrupted')
+  })
+
   test('Interrupted stays a quiet word', () => {
     item({ kind: 'error', text: 'Interrupted', errorKind: 'interrupted' })
     expect(container.textContent).toBe('Interrupted')

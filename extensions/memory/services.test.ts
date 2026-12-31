@@ -50,6 +50,7 @@ function setup(options: { files?: Record<string, string>; values?: ExtensionValu
     messages: () => messages,
     read: () => [{ at: at(0) }],
     chatStorage: () => storage,
+    storage: { ...storage, dir: '/nowhere', read: () => undefined },
     now: () => new Date(at(100)),
     error() {},
     note: (_chatId: string, text: string) => void notes.push(text),

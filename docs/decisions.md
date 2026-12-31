@@ -667,6 +667,17 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   to fit a slow extension, or count a turn as started only after it.
 - **An extension waiting on the user shows Send, not Stop** (`composer.tsx` `yourTurn`). Nothing is working while a
   plan waits for approval, so a red Stop and "…after this turn" read wrong. Esc still stops, and the hint says so.
+- **A tab with nothing in it stays out of the sidebar** (`ExtensionPanel.empty`, `icon-visibility.ts` `inRow`): two of
+  three tabs said only "No plan yet" and "No MCP servers yet". The extension says when it's empty, since only it knows,
+  and it's apart from `shown`: a tab that isn't shown can't be opened at all, while an empty one still opens from ⌘P and
+  keeps its icon while it's open. A last-chosen tab from another space doesn't open here while it's empty here.
+- **Memory's tab starts with what was learned and the way into the history.** The Messages in full slider and the map are
+  one fold, How memory works, closed until the user opens it; that choice counts in every chat, as whoever wants the map
+  wants it everywhere.
+- **The message box has one +, at every width** (`chat/mode-picker.tsx`): files and modes in one menu. A paperclip and a
+  sliders icon side by side made a two-item menu look like a settings page. A picked mode is a chip with its name and an
+  ×, so what the next message goes in is read, not remembered. While a turn can take a message in, the box says only
+  "Type to add to this turn": the line above it already says "Working… 12s".
 - **A subagent's report keeps its whole task** (`WorkerReport.task`, only when its name cuts the task short), because
   its chat, the only other copy, goes once it reports. The heading shows it on one line, cut at the card's edge; the
   lead's agent still reads only the short name. Its ⋯ has Open subagent chat, disabled with why once the chat is gone.

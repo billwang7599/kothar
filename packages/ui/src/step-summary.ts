@@ -4,7 +4,7 @@ import { deniedStep, failedStep, type Item } from './state.ts'
 import { stepGroup, type StepGroup } from './tool-labels.ts'
 
 // Which kinds of work name the row, most telling first: a change to the user's files says more than a file read.
-// Only the first two that happened are named; the rest are counted.
+// Only the first two that happened are named: "3 more steps" says nothing, and opening the row lists every one.
 const ORDER: StepGroup[] = ['edit', 'shell', 'subagent', 'search', 'read', 'fetch', 'browser', 'memory', 'mcp', 'other']
 const NAMED = 2
 
@@ -28,9 +28,8 @@ const WORDS: Record<StepGroup, (steps: number, files: number) => string> = {
 const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1)
 
 /**
- * "Edited 2 files, ran 1 command", "Read 3 files, searched 2 times, 2 more steps", "Thought". Tool calls are grouped by
- * what they did and the two most telling groups named; other steps (a permission, a note) only add to the count left
- * over. Thinking is named only when it's all there was. Failed and denied calls are left out: they're counted beside it.
+ * "Edited 2 files, ran 1 command", "Read 3 files, searched 2 times", "Thought". Tool calls are grouped by what they did
+ * and the two most telling groups named; other steps (a permission, a note) are counted only when there's no call. Thinking is named only when it's all there was. Failed and denied calls are left out: they're counted beside it.
  */
 export function stepSummary(steps: readonly Item[]): string {
   const groups = new Map<StepGroup, { steps: number; files: Set<string> }>()
@@ -60,8 +59,6 @@ export function stepSummary(steps: readonly Item[]): string {
     return plural(others + (thought ? 1 : 0), 'step', 'steps')
   }
   const named = present.slice(0, NAMED).map((group) => WORDS[group](groups.get(group)!.steps, groups.get(group)!.files.size))
-  const left = present.slice(NAMED).reduce((n, group) => n + groups.get(group)!.steps, 0) + others
-  if (left) named.push(plural(left, 'more step', 'more steps'))
   return capital(named.join(', '))
 }
 

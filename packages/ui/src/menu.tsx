@@ -182,6 +182,8 @@ type MenuProps = Placement & {
   items: readonly MenuEntry[] | (() => readonly MenuEntry[])
   /** The trigger's hover hint, hidden while the menu is open. */
   hint?: ReactNode
+  /** Where the hint shows, when above the trigger would cover something. */
+  hintSide?: ComponentProps<typeof Hint>['side']
   disabled?: boolean
   /** For a menu something else opens too (the header's permission chip asks the composer's). */
   open?: boolean
@@ -196,7 +198,7 @@ type MenuProps = Placement & {
  * A dropdown from its trigger. Not modal, so the page behind keeps scrolling and the trigger gets focus back on close.
  * Arrow keys move the gliding highlight, typing jumps to a row by its first letters, ↵ runs it, Esc closes.
  */
-export function Menu({ children, items, hint, disabled, open, onOpenChange, wide, afterPick, align = 'start', side = 'bottom' }: MenuProps) {
+export function Menu({ children, items, hint, hintSide, disabled, open, onOpenChange, wide, afterPick, align = 'start', side = 'bottom' }: MenuProps) {
   const [shown, setShown] = useState(false)
   const isOpen = open ?? shown
   const focus = useKeptFocus(afterPick)
@@ -211,7 +213,7 @@ export function Menu({ children, items, hint, disabled, open, onOpenChange, wide
   )
   return (
     <DropdownMenu.Root modal={false} open={isOpen} onOpenChange={change}>
-      {hint ? <Hint text={!isOpen && hint}>{trigger}</Hint> : trigger}
+      {hint ? <Hint text={!isOpen && hint} side={hintSide}>{trigger}</Hint> : trigger}
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           align={align}
@@ -281,28 +283,19 @@ function MoreIcon({ size = 14 }: { size?: number }) {
 }
 
 // touch-hit: a finger's 44 px around it on a touch screen (styles.css).
-const MORE_SIZES = { small: 'size-24 touch-hit', normal: 'size-26 touch-hit' }
 
 type MoreButtonProps = ComponentProps<'button'> & {
   /** What it's for, as screen readers hear it: "More for this message". */
   label: string
-  /** 24 beside text (rows, messages); 26 beside the composer's other 26 px buttons. */
-  size?: keyof typeof MORE_SIZES
-  /** Tinted in the accent, for a ⋯ that holds something switched on (the narrow composer's picked mode). */
-  active?: boolean
 }
 
 /** The ⋯ everywhere: a quiet icon button that lights on hover and stays lit while its menu is open. */
-export function MoreButton({ label, size = 'small', active, className = '', ...props }: MoreButtonProps) {
+export function MoreButton({ label, className = '', ...props }: MoreButtonProps) {
   return (
     <button
       type="button"
       aria-label={label}
-      className={`grid shrink-0 place-items-center rounded transition-[opacity,background-color,color] duration-(--fast) disabled:cursor-default disabled:opacity-50 ${MORE_SIZES[size]} ${
-        active
-          ? 'bg-accent/10 text-accent'
-          : TRIGGER_IDLE
-      } data-[state=open]:opacity-100 ${className}`}
+      className={`grid size-24 shrink-0 touch-hit place-items-center rounded transition-[opacity,background-color,color] duration-(--fast) disabled:cursor-default disabled:opacity-50 ${TRIGGER_IDLE} data-[state=open]:opacity-100 ${className}`}
       data-more-button
       {...props}
     >

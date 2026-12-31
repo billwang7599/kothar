@@ -8,7 +8,8 @@ import { savedStore } from './saved-store.ts'
 /**
  * Which icons the sidebars' icon rows show (Settings → Appearance → Icons). A hidden icon only leaves its row: its
  * panel still opens from ⌘P, links and its shortcut, and an open tab whose icon is hidden stays in the row until
- * another tab is chosen. Kept in this window's localStorage, like the other panel preferences, by the icon's stable id
+ * another tab is chosen. A tab with nothing in it for the open chat (ExtensionPanel.empty) stays out the same way, and its
+ * switch in Settings is left as it is. Kept in this window's localStorage, like the other panel preferences, by the icon's stable id
  * (`context`, `inbox`, `extension:<extension>/<panel>`), never its label. Saved ids no icon has any more are ignored.
  */
 
@@ -46,6 +47,9 @@ export function iconShown(id: string, choices: Choices = icons.get()): boolean {
   return choices[id] ?? ICON_DEFAULTS[id] ?? true
 }
 
+/** Whether an icon is in its row while its tab isn't open: shown, and not a tab with nothing in it yet. */
+export const inRow = (item: { id: string; empty?: true }, choices: Choices = icons.get()) => !item.empty && iconShown(item.id, choices)
+
 export function showIcon(id: string, shown: boolean) {
   if (ALWAYS_SHOWN.has(id)) return
   write({ ...icons.get(), [id]: shown })
@@ -57,22 +61,22 @@ export function showAllIcons() {
 }
 
 /**
- * The entries a row draws: those shown, plus the open tab (hidden or not, so an open panel never loses its place until
- * it's closed) and the Inbox while cards wait in it (its badge is how they're noticed).
+ * The entries a row draws: those shown that hold something, plus the open tab (hidden or empty as it may be, so an open
+ * panel never loses its place until it's closed) and the Inbox while cards wait in it (its badge is how they're noticed).
  */
-export function rowEntries<T extends { id: string; badge?: number }>(entries: T[], active: string, choices: Choices = icons.get()): T[] {
-  return entries.filter((e) => e.id === active || iconShown(e.id, choices) || (e.id === INBOX_ID && !!e.badge))
+export function rowEntries<T extends { id: string; badge?: number; empty?: true }>(entries: T[], active: string, choices: Choices = icons.get()): T[] {
+  return entries.filter((e) => e.id === active || inRow(e, choices) || (e.id === INBOX_ID && !!e.badge))
 }
 
 /**
  * The movable icons both rows draw (shown ones, and either sidebar's open tab), for moving: a drop's index counts only
  * the icons in the row.
  */
-export function useRowItems<T extends { id: string }>(items: T[], space?: string): T[] {
+export function useRowItems<T extends { id: string; empty?: true }>(items: T[], space?: string): T[] {
   const choices = useIconChoices()
   const left = useSideTab('left', space)
   const right = useSideTab('right', space)
-  return items.filter((i) => i.id === left || i.id === right || iconShown(i.id, choices))
+  return items.filter((i) => i.id === left || i.id === right || inRow(i, choices))
 }
 
 /** One icon as Settings lists it. */

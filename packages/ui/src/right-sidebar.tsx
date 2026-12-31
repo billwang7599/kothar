@@ -13,9 +13,9 @@ import { whileStale } from './extension-links.ts'
 import { late } from './late.ts'
 import { MarketContext } from './market-context.ts'
 import { sideEntries } from './extension-popups.tsx'
-import { iconShown, rowEntries, useIconChoices, useRowItems } from './icon-visibility.ts'
+import { inRow, rowEntries, useIconChoices, useRowItems } from './icon-visibility.ts'
 import { arrange, movePanel, sideItems, useSides } from './panel-sides.ts'
-import { chooseSideTab, extensionTabId, spaceOf, usePanelTab } from './panel-tab.ts'
+import { chooseSideTab, chosenIn, extensionTabId, spaceOf, usePanelTab } from './panel-tab.ts'
 import { PanelHeading, withoutTabHeading, type TabEntry } from './panel-tabs.tsx'
 import { ResizeHandle, usePanelWidth } from './panel-width.tsx'
 import { onReveal } from './reveal.ts'
@@ -111,16 +111,21 @@ function SideTabs(props: SidebarProps) {
   const saved = useSides()
   const arranged = arrange(items, saved)
   const keys = useBindings()
-  const here = arranged.right.filter((i) => i.kind === 'tab').map((i) => i.id)
-  // Icons hidden in Settings → Appearance leave the row (icon-visibility.ts); the open tab stays.
+  const tabsHere = arranged.right.filter((i) => i.kind === 'tab')
+  const here = tabsHere.map((i) => i.id)
+  // Icons hidden in Settings → Appearance leave the row, and so do tabs with nothing in them (icon-visibility.ts); the
+  // open tab stays.
   const choices = useIconChoices()
   // With no saved tab, or one that isn't here (moved to the left sidebar, or gone, such as Git in a chat without folders),
   // it opens on a tab with something in it (firstTab) and stays there while this space shows, whatever happens in the
   // chat. That's never saved, so a saved tab opens again where it exists.
   const [opened, setOpened] = useState({ space, tab: '' })
+  // The last tab chosen in another space counts as not here while it's empty in this one: a new space never opens on "No
+  // plan yet". Chosen in this space (⌘P's Show Plan), it opens, empty or not.
+  const elsewhere = tabsHere.some((i) => i.id === tab && i.empty) && !chosenIn(space, 'right', tab)
   let shown = tab
-  if (!chat || !here.includes(tab)) {
-    shown = opened.space === space && here.includes(opened.tab) ? opened.tab : firstTab(here.filter((id) => iconShown(id, choices)), chat) || (here[0] ?? '')
+  if (!chat || !here.includes(tab) || elsewhere) {
+    shown = opened.space === space && here.includes(opened.tab) ? opened.tab : firstTab(tabsHere.filter((i) => inRow(i, choices)).map((i) => i.id), chat) || (here[0] ?? '')
     if (shown !== opened.tab || space !== opened.space) setOpened({ space, tab: shown })
   }
   const movable = useRowItems(items, space)

@@ -153,6 +153,7 @@ export const PLAIN_VERBS: Readonly<Record<string, string>> = {
   Asked: 'Ask',
   Wrote: 'Write',
   Deleted: 'Delete',
+  Edited: 'Edit',
   Typed: 'Type',
   Scrolled: 'Scroll',
   Waited: 'Wait',
@@ -174,6 +175,26 @@ export const PLAIN_VERBS: Readonly<Record<string, string>> = {
 
 const PAST = new RegExp(`^(${Object.keys(PLAIN_VERBS).join('|')})(?= |$)`)
 
+const leading = (label: string, done: boolean) => (done ? label : label.replace(PAST, (verb) => PLAIN_VERBS[verb]!))
+
+/**
+ * What an engine's own tool did, by its kind and in the same tenses, for beside its command, path or query: "Ran",
+ * "Searched for". Undefined for any other tool (an MCP server's, one of a kind these words don't fit), which keeps its name.
+ */
+export function stepLabel(name: string, kind: ToolKind | undefined, summary: string, done: boolean): string | undefined {
+  if (kotharToolName(name) !== undefined || name.startsWith('mcp__')) return undefined
+  const labels: Partial<Record<StepGroup, string>> = {
+    shell: 'Ran',
+    search: 'Searched for',
+    read: 'Read',
+    edit: 'Edited',
+    // Engines count a web search as a fetch: only an address is a page.
+    fetch: /^\w+:\/\//.test(summary) ? 'Opened page' : 'Searched the web for',
+  }
+  const label = labels[stepGroup(name, kind)]
+  return label && leading(label, done)
+}
+
 /**
  * The friendly label for a known Kothar tool call, or undefined for any other tool (engine tools, other MCP
  * servers, Kothar tools without a label yet), which keep today's row. chatName turns a chat id into its name. done:
@@ -185,7 +206,7 @@ export function toolLabel(name: string, input: unknown, chatName: (chatId: strin
   if (!labeler) return undefined
   const args = input && typeof input === 'object' && !Array.isArray(input) ? (input as Args) : {}
   const said = labeler(args, chatName)
-  return done ? said : { ...said, label: said.label.replace(PAST, (verb) => PLAIN_VERBS[verb]!) }
+  return { ...said, label: leading(said.label, done) }
 }
 
 /** The tools that have a label, for tests. */

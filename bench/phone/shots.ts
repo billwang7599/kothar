@@ -220,9 +220,8 @@ async function run(engine: BrowserType, name: string, [width, height]: [number, 
     await page.screenshot({ path: file('4-approval') })
     await tap(approve)
     await page.getByText('Built.').waitFor()
-    // The composer's ⋯ menu (a wide box shows its items as buttons instead: then the model menu).
-    const more = page.locator('[data-composer-more]')
-    await tap((await more.isVisible()) ? more : page.locator('[data-composer] button').filter({ hasText: 'fake-small' }).first())
+    // The message box's + menu.
+    await tap(page.locator('[data-composer-more]'))
     await page.locator('[role="menu"], [role="listbox"]').first().waitFor()
     await page.waitForTimeout(300)
     await page.screenshot({ path: file('5-menu') })

@@ -307,7 +307,7 @@ the instruction files read from each folder, attached files and Learned. Token c
 **Show token counts** in **Settings → Appearance → More**; then each line shows roughly how many tokens it adds
 (≈, about 4 characters a token), and a folder in the folders panel shows what its instruction files add.
 
-You can also attach files to a message with the paperclip, by pasting, or by dropping them on the chat. Each file can
+You can also attach files to a message with the **+** in the message box, by pasting, or by dropping them on the chat. Each file can
 be up to 200 MB; change that in **Settings → General → More → Largest attachment**, up to no limit at all. Each file shows
 its size, and the composer warns when a file is over 20 MB or the files are over 75 MB together, since big files are
 slow to send and use a lot of context if an agent reads them. With the limit above 500 MB, a file over 500 MB asks

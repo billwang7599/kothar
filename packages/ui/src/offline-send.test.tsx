@@ -380,7 +380,7 @@ describe('a message sent as the connection drops', () => {
   test('Plan first picked right before, the core not having said so yet: it goes again in Plan first', async () => {
     const first = showLive({ extensionUi: ui(false) })
     open(first)
-    const mode = host.querySelector<HTMLElement>('[data-mode-picker]')!
+    const mode = host.querySelector<HTMLElement>('[data-composer-more]')!
     act(() => void mode.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
     const item = await vi.waitFor(() => [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((i) => i.textContent!.includes('Plan first'))!)
     act(() => item.click())
@@ -466,7 +466,7 @@ describe('a message sent as the connection drops', () => {
       typeAndSend('just do it')
       goOnline()
       const first = asks(socket)
-      const mode = host.querySelector<HTMLElement>('[data-mode-picker]')!
+      const mode = host.querySelector<HTMLElement>('[data-composer-more]')!
       act(() => void mode.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
       const item = await vi.waitFor(() => [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((i) => i.textContent!.includes('Plan first'))!)
       act(() => item.click())

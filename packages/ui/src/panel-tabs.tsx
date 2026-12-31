@@ -37,6 +37,8 @@ export type TabEntry = {
   current?: boolean
   keys?: Binding | null
   movable?: boolean
+  // Nothing in it for this chat yet (panel-sides.ts SideItem): only the open tab's icon shows then.
+  empty?: true
   // A count shown on the icon or row (the Inbox's cards); `name` should say it too.
   badge?: number
   // A quiet dot in the count's place while there's no count: something new that nobody waits on. `name` says what.

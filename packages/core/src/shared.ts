@@ -1561,6 +1561,8 @@ export type PanelTab = {
   launcher?: boolean
   // A dock kept out of the right sidebar's tabs (ExtensionPanel.tab false).
   tab?: false
+  // A tab with nothing in it for this chat yet (ExtensionPanel.empty): out of the tab row unless it's open.
+  empty?: true
 }
 // The extension that shows a chat's file links in one of its popups (ExtensionFileOpener): its label says what a click
 // does.

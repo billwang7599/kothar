@@ -106,6 +106,9 @@ export function pruneSpaceTabs(spaceIds: Iterable<string>, away = (_id: string) 
   writeSpaces(next)
 }
 
+/** Whether the user chose this tab in this space, rather than it being the last one chosen anywhere (sideTab). */
+export const chosenIn = (space: string, side: Side, id: string) => readSpaces()[space]?.[side] === id
+
 /** The tab a side shows in a space: the one saved there, or else the last chosen anywhere. */
 export function sideTab(side: Side, space?: string): string {
   const saved = (space !== undefined ? readSpaces()[space]?.[side] : undefined) ?? localStorage.getItem(KEYS[side])

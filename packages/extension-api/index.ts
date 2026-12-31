@@ -293,6 +293,9 @@ export type ChatEntry = { at: string } & (
   // upTo: how many entries the subagent's log held when it reported (a restart tells by it, not the clock, whether the
   // subagent has worked since).
   | { type: 'worker.report'; text: string; chatId: string; name: string; task?: string; error?: string; quiet?: true; from?: string; changes?: string[]; summary?: string[]; space?: SpaceMessage; upTo?: number; again?: true }
+  // byUser: the user's own Stop ended the turn. A quit, an agent's stop_chat and an extension's end one with the same
+  // "Interrupted", without it, as do logs from before Kothar noted it.
+  | { type: 'turn.completed'; error: string; errorKind?: TurnErrorKind; byUser: true }
   // outside: Kothar refused an edit of a file in none of the chat's folders.
   | { type: 'permission.resolved'; requestId: string; allow: boolean; auto?: true; outside?: true }
   | { type: 'question.resolved'; requestId: string; answers?: Answers }
@@ -416,7 +419,7 @@ export type ExtensionMessageDetail = {
   render(message: ExtensionMessage, chat: ChatDetail, context: ExtensionContext): ExtensionView | Promise<ExtensionView>
 }
 
-// A mode in a chat's composer, such as "Deep research" or "Plan first": a choice in the composer's mode picker that
+// A mode in a chat's composer, such as "Deep research" or "Plan first": a choice in the message box's + menu (the picker) that
 // applies to the next message the user sends. Any extension can add modes, built in or installed, the same way; the
 // picker lists them all. Only one mode is picked at a time, across extensions: picking one turns any other off. It's
 // one-shot: the message the user sends next takes it, and the picker goes back to no mode. For the turn that message
@@ -1967,6 +1970,10 @@ export type ExtensionPanel = {
   tab?: boolean
   // Whether the chat gets this tab. Without it, every chat does.
   shown?(chat: ChatDetail, context: ExtensionContext): boolean
+  // A tab only: true while it has nothing in it yet, such as a chat with no plan. Its icon then stays out of the
+  // sidebars' tabs, and comes in once this says false. The tab still opens from ⌘P, its shortcut and host.showPanel, and
+  // keeps its place while it's open, so render should still say how to fill it. Asked when shown is, so keep it quick.
+  empty?(chat: ChatDetail, context: ExtensionContext): boolean
   render(chat: ChatDetail, context: ExtensionContext): ExtensionView | Promise<ExtensionView>
   onAction?(action: ExtensionAction, chat: ChatDetail, context: ExtensionContext): void | Promise<void>
   // A popup or dock only: the user opened it from its launcher or its keys, so it should start where a fresh look

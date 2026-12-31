@@ -939,12 +939,11 @@ describe('Learned (Memory tab)', () => {
     t.writeLearned(chatId, '- Always stack PRs (from 1)\n')
     type Node = { type: string; text?: string; title?: string; label?: string; children?: Node[] }
     const tab = (await t.drawn(chatId, 'memory')) as unknown as Node
-    // Two groups, each its heading (over its line) then its rows.
-    const groups = tab.children!.filter((c) => c.type === 'stack')
-    expect(groups.map((g) => g.children![0]!.children![0]!.text)).toEqual(['In every message', 'In the full history'])
-    const every = groups[0]!.children!.slice(1)
-    expect(every.map((c) => c.title ?? c.label)).toContain('Learned')
-    expect(every.map((c) => c.title ?? c.label)).not.toContain('Pinned')
+    // Learned comes first, then the fold with how it all works.
+    const [top, how] = tab.children!
+    expect(top!.children![0]!.title).toBe('Learned')
+    expect(top!.children!.map((c) => c.title ?? c.label)).not.toContain('Pinned')
+    expect(how!.title).toBe('How memory works')
   })
 })
 

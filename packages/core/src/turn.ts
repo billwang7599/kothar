@@ -453,7 +453,9 @@ export function openTurns(deps: TurnDeps) {
     // A turn the core stopped for its limit shows the limit, not "Interrupted".
     const { errorKind: engineKind, ...entry } = ended
     const errorKind = limit && entry.error ? 'rate_limit' : engineKind
-    const end = { ...entry, ...(limit && entry.error && { error: limit.message }), ...(entry.error && errorKind && { errorKind }) }
+    const byUser = chat.stoppedByUser && !limit && (errorKind === 'interrupted' || entry.error === 'Interrupted')
+    chat.stoppedByUser = undefined
+    const end = { ...entry, ...(limit && entry.error && { error: limit.message }), ...(entry.error && errorKind && { errorKind }), ...(byUser && { byUser: true as const }) }
     if (chat.unsavedText) completeText(chat, end.at, chat.unsavedText)
     chat.unsavedText = ''
     streamed.drop(chat.info.id)
@@ -1415,7 +1417,8 @@ export function openTurns(deps: TurnDeps) {
     chat.info.worker === true && chat.turns === 0 && !chat.cutOff && chat.status === 'idle' && !chat.held && chat.queue.length > 0
 
   // asked: a Stop from the user, a lead or an extension, rather than Kothar's own (a usage limit an extension takes on).
-  const interrupt = (chat: Chat, force: boolean, asked = true) => {
+  // byUser: the user's own Stop.
+  const interrupt = (chat: Chat, force: boolean, asked = true, byUser = false) => {
     // Stop on a finished worker kept for its subagents: they stop and go with it, and its lead hears so.
     if (asked && chat.awaitingChildren && chat.status === 'idle' && !chat.session && !chat.held) return stopIdle(chat, STOPPED_AWAITING)
     // Stop on a worker that hasn't started, its first message still waiting: it never does.
@@ -1423,6 +1426,7 @@ export function openTurns(deps: TurnDeps) {
     // Stop on a worker a restart cut off: nothing runs and its lead was told, so it goes, its changes left for review.
     if (asked && chat.cutOff && chat.status === 'idle' && !chat.session && !chat.queue.length) return leave(chat)
     if (asked && (chat.status !== 'idle' || chat.held)) chat.stopAsked = true
+    if (byUser && chat.status !== 'idle') chat.stoppedByUser = true
     // Stop on a chat an extension holds after its turn: nothing runs, so it ends now.
     if (chat.held && !chat.session) return release(chat, true)
     if (!chat.session && (chat.status === 'running' || chat.status === 'stopping')) return forceStop(chat)

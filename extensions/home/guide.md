@@ -56,7 +56,7 @@ full, older ones as short summaries. Agents can zoom back into any summary to re
 
 - Memory belongs to the chat, not to a folder, so you can switch engines mid-chat and keep the history.
 - Summaries are written in the background by a cheap model through your own engine login.
-- The **Memory** tab shows what the next session gets. Settings → Memory picks the summary mode.
+- The **Memory** tab shows what the chat learned and its history; **How memory works** in it shows what the next session gets. Settings → Memory picks the summary mode.
 - Ask an agent to forget something: it shows a card listing what it would remove, and removes it only once you agree.
 - Agents keep standing rules and preferences you give them under **Learned**, in front of every session.
 
@@ -90,7 +90,7 @@ Extensions add panels, commands, tools and rules to Kothar, and each one works w
   Inspector, Podcast, Second opinion, account switching, and community extensions and themes. Installing one
   turns it on, and it starts at once. Updates don't need a restart either, unless the extension's row says so.
 - **MCP servers** connect GitHub, Linear, Notion and others to every engine. Add your own in Settings, and turn each
-  on or off per space in the right sidebar's **MCP** tab.
+  on or off per space in the right sidebar's **MCP servers** tab, there once you've added one.
 - **Skills** are saved instructions for a kind of task. Agents read one when a task fits; type `/` at the start of a
   message to hand one over yourself. Ask an agent to make one and it shows you the whole skill first; it's saved, for
   every space, once you click **Save skill**.
@@ -98,9 +98,10 @@ Extensions add panels, commands, tools and rules to Kothar, and each one works w
 
 ## Plans
 
-Pick **Plan first** in the message box's mode menu and send your request. The agent can only read while it works out a
-plan, which shows in full in the chat with **Approve**, **Edit**, **Choose steps** and **Cancel** under it. Once
-approved, the **Plan** tab ticks off its steps.
+Pick **Plan first** in the message box's **+** menu and send your request. The agent can only read while it works out a
+plan, which shows in the chat (its files and tests are folded; click one to open it) with **Approve**, **Edit**,
+**Choose steps** and **Cancel** under it. The **Plan** tab, in the right sidebar once
+there's a plan, ticks off its steps.
 
 ## Subagents
 

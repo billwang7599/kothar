@@ -513,34 +513,17 @@
         font-size: var(--text-sm);
       }
     }
-    /* One + for files and modes at every phone width, in place of the paperclip and the sliders. */
     [data-composer-more] {
-      display: grid;
-    }
-    [data-composer] [aria-label='Attach files'],
-    [data-composer] [data-mode-picker] {
-      display: none;
-    }
-    [data-composer-more] svg {
-      display: none;
-    }
-    [data-composer-more]::before {
-      content: '';
-      width: 22px;
-      height: 22px;
       color: var(--text);
-      background:
-        linear-gradient(currentColor 0 0) center / 100% 2.25px no-repeat,
-        linear-gradient(currentColor 0 0) center / 2.25px 100% no-repeat;
     }
     /* At rest the box is one line, + and Send at its ends, as in Messages. A tap in it opens its second row, with the
        model and permissions; a menu opened from that row keeps it open. A looser permission's amber shield shows even at
        rest: it's a warning. A draft left in it is one line too, its first, fading out at Send where it goes on; a tap brings
-       all of it back (touch-keyboard.ts). Not the Inbox's box: which space it goes to always shows, and one that folded as
-       a button under it is tapped would move that button away. */
+       all of it back (touch-keyboard.ts). Not the Inbox's box, which would move a button under it away as it folds, nor
+       one with a mode picked: what mode a message goes in always shows. */
     [data-composer]:not(
         [data-composer='inbox'],
-        :has(textarea:focus, [data-cant-send], [data-composer-right] :is([data-state='open'], [aria-expanded='true']), [data-composer-right] :focus:not([data-send-or-stop]))
+        :has(textarea:focus, [data-cant-send], [data-mode-chip], [data-composer-right] :is([data-state='open'], [aria-expanded='true']), [data-composer-right] :focus:not([data-send-or-stop]))
       ) {
       --box-end: 56px;
       &:has([data-loose]) {

@@ -148,6 +148,7 @@ export function sideEntries(items: SideItem[], panels: PanelTab[], keys: Record<
       id: item.id,
       label: item.label,
       ...(item.icon && { icon: item.icon }),
+      ...(item.empty && { empty: true }),
       movable: true,
       // A launcher opens a popup or a dock, never a tab, so no sidebar needs showing.
       ...(panel && { open: () => openFromLauncher(panel), keys: keys[item.id] ?? null }),

@@ -104,7 +104,7 @@ test('the keyboard and safe-area inset is written for popups too (--root-inset),
   expect(page.style.setProperty).toHaveBeenCalledWith('--root-inset', set.mock.calls[0]![1])
 })
 
-test('the message box never talks about keys on a touch screen: only what the chat is doing', () => {
+test('the message box never talks about keys on a touch screen: only what the chat is doing, or what typing does', () => {
   const draw = (chat: object, props: object = {}) => {
     const all = {
       chat: { id: 'c1', name: 'demo', folders: [], files: [], engine: 'fake', archived: false, items: [], draft: '', queue: [], ...chat },
@@ -118,7 +118,7 @@ test('the message box never talks about keys on a touch screen: only what the ch
   }
   expect(draw({ status: 'idle' }, { canSend: true })).toBe('Message')
   expect(draw({ status: 'running' })).toBe('Working…')
-  expect(draw({ status: 'running' }, { steers: true })).toBe('Working…')
+  expect(draw({ status: 'running' }, { steers: true })).toBe('Type to add to this turn')
   expect(draw({ status: 'stopping' })).toBe('Stopping…')
   expect(draw({ status: 'waiting' })).toBe('Waiting for your approval…')
   expect(draw({ status: 'waiting' }, { waitsOn: 'connection' })).toBe('Waiting for the connection…')
