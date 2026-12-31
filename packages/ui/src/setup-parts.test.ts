@@ -3,8 +3,7 @@
 import { beforeEach, expect, test } from 'vitest'
 import type { ChatInfo, EngineAccounts, EngineInfo } from '@kothar/core/shared'
 import { readiness } from './engine-state.tsx'
-import mainSource from './main.tsx?raw'
-import { engineReady, extensionsSetUp, foundText, opensWorkspace, retireSetupKeys, setupFinished, setUpDone } from './setup-parts.tsx'
+import { engineReady, foundText, opensWorkspace, retireSetupKeys, setupFinished, setUpDone } from './setup-parts.tsx'
 
 beforeEach(() => localStorage.clear())
 
@@ -73,12 +72,4 @@ test('what setup says it found', () => {
     'Found 3 projects, 2 MCP servers and your CLAUDE.md from your other agent apps.',
   )
   expect(foundText(1, undefined)).toBe('Found 1 project from your other agent apps.')
-})
-
-test('someone who dealt with community extensions in setup, when it had their switch, still isn’t shown them on Home', () => {
-  expect(extensionsSetUp(undefined)).toBe(false)
-  expect(extensionsSetUp({ done: true })).toBe(false)
-  expect(extensionsSetUp({ extensions: 'on' })).toBe(true)
-  expect(extensionsSetUp({ extensions: 'installed' })).toBe(true)
-  expect(mainSource).toContain('suggest={marketplaceOn && !extensionsSetUp(state.workFolder.setup)}')
 })

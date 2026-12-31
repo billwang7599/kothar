@@ -66,8 +66,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   and 3–10s per action for the rest of the tab's life. Measured with `extensions/browser/bench/speed.ts`.
 - **First-run setup asks only for an engine.** Setup is Pick your AI, then Where do you want to start? only when
   there's something to import. The Community extensions switch and "Add another agent…" were on it until 0.6.3: a warning
-  about code nobody reviewed, before there was an AI to talk to. They're in Settings → Marketplace and Settings → Engines,
-  and Home names a few extensions once there's an AI.
+  about code nobody reviewed, before there was an AI to talk to. They're in Settings → Marketplace and Settings → Engines.
 - **Check again reads the accounts again too** (`detectEngines`, core.ts). The window goes by the account, not the engine,
   and accounts were read only at start, so a sign-in done in a terminal kept reading "Not signed in". A login a turn found
   expired still stays signed out until it's signed in again in Kothar, and an older answer never undoes a sign-in that went
@@ -814,8 +813,9 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   React throw away a draw made in slices when its value changes meanwhile, and make it again in one go. Code the draw
   itself asks for (syntax highlighting, math) arrives just then, so the hidden workspace was drawn whole under the dots.
 - **Empty chats are the message box and little else** (`chat/empty-chat.tsx`, PATTERNS.md → Empty chats): one line and the
-  palette's key. The greeting, a few quiet starters and, for a new user, one faint line of extensions to try are on Home
-  until General has a message (`inbox-welcome.tsx`), since that's where the window opens. Don't add an Add a folder or New space button back: the header's folder button and the sidebar have
+  palette's key. The greeting and a few quiet starters are on Home until General has a message (`inbox-welcome.tsx`), since that's where
+  the window opens. Up to 0.6.3 a line of extensions to try was there too: names that mean nothing yet to someone who hasn't
+  sent a message. Don't add an Add a folder or New space button back: the header's folder button and the sidebar have
   them, and the second copy is what made the screens crowded.
 - **A running turn shows one Working… row at its foot from start to end** (`WorkingRow`, chat/working-row.tsx), not
   dots only while nothing streams: the dots went as text began and came back between steps, and the reply's foot

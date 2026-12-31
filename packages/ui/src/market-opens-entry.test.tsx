@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-// Home's suggested extensions: a click on one's name opens the Marketplace on that extension's entry, not its front page.
+// showInMarketplace, as a card's Install… calls it: the Marketplace opens on that extension's entry, not its front page.
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { MarketEntry } from '@kothar/core/shared'
-import { SuggestedLine } from './chat/suggested-extensions.tsx'
+import { showInMarketplace } from './market-shared.tsx'
 import { MarketplaceDialog, type Market } from './marketplace.tsx'
 import { useShortcuts } from './shortcuts.ts'
 
@@ -33,19 +33,19 @@ const market: Market = {
   extensions: [],
 }
 
-// Home and the Marketplace as the app has them: ⌘⇧X's action (runShortcut('marketplace')) opens it.
+// A way in and the Marketplace as the app has them: ⌘⇧X's action (runShortcut('marketplace')) opens it.
 function App() {
   const [open, setOpen] = useState(false)
   useShortcuts({ marketplace: () => setOpen(true) })
   return (
     <>
-      <SuggestedLine extensions={[]} />
+      <button onClick={() => showInMarketplace('extension', 'notes')}>Install…</button>
       <MarketplaceDialog open={open} close={() => setOpen(false)} market={market} connected send={() => {}} />
     </>
   )
 }
 
-test("a suggestion's name opens the Marketplace on its entry, in Extensions, even when Themes was picked last", () => {
+test("asked for an extension, the Marketplace opens on its entry, in Extensions, even when Themes was picked last", () => {
   localStorage.setItem('kothar.marketplaceKind', 'theme')
   act(() =>
     root.render(
@@ -58,8 +58,7 @@ test("a suggestion's name opens the Marketplace on its entry, in Extensions, eve
       </LazyMotion>,
     ),
   )
-  const name = container.querySelector('[data-suggested="notes"]') as HTMLElement
-  act(() => name.click())
+  act(() => container.querySelector('button')!.click())
   expect(document.querySelector('[role="group"][aria-label="Category"] [aria-pressed="true"]')?.textContent).toBe('Extensions')
   expect(document.querySelector('[role="option"][aria-selected="true"]')?.getAttribute('aria-label')).toBe('Notes')
   expect(document.querySelector('article[aria-label="Notes"]')).not.toBeNull()

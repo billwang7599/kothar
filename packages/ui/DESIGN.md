@@ -823,8 +823,7 @@ code face), and one key, the palette's (`PaletteHint`; none on a touch screen), 
 "Drop files" line (dragging shows its own overlay) and no Add a folder button: the header's folder button
 is the one way, and the line points at it. Starters are on Home
 instead, until the first message in any space (`InboxWelcome`, inbox-welcome.tsx): "What do you want to get done?"
-(`text-body` semibold) over its message box, in the place of the sphere's line, and under it a few questions, and one faint
-line of community extensions to try. They use
+(`text-body` semibold) over its message box, in the place of the sphere's line, and under it a few questions. They use
 `CHIP` (starters.tsx), a quiet pill: hairline border, `--muted` text, no lift or shadow, so a suggestion never reads louder than the box; hover
 brings the text to `--text` with the accent edge, pressed settles a shade darker.
 
@@ -1208,19 +1207,6 @@ it on its own. The notice then steps as a wait does: **Installing…** (busy dot
 **Try again**, then **Restart** if one of them needs it. It's a `Banner` at the top of the chat pane, which leaves the restart to the restart
 banner, and a `Callout` in Settings → Marketplace. While Settings is open the banner steps aside (it stays mounted, so an
 install it sent is still followed), so the notice is never shown twice; it's back when Settings closes.
-
-## Suggesting community extensions
-
-Home's first welcome (until the first message) names the idea once for a new user, quietly (`SuggestedLine` in
-`chat/suggested-extensions.tsx`): one faint `text-sm` line under the starters, "Community extensions to try: Git ·
-Notes · Research", from a list that ships with Kothar (`SUGGESTED_EXTENSIONS`). Each name is a `--muted` text button
-(its one-line description in a tooltip) that opens the Marketplace on its entry, where Install asks once and turns it
-on. Ones installed already drop out, and the line goes once all are. Showing it sends nothing. While the Marketplace is
-off, it isn't shown.
-
-Setup says nothing of them: it asks only for an AI. The **Community extensions** switch is in Settings → Marketplace, and
-the Marketplace's own Install asks when it's needed. Someone who dealt with them in setup while it had the switch (up to
-0.6.3; `setup.extensions` in settings.json) still isn't shown the line.
 
 ## A reply's Copy and ⋯
 

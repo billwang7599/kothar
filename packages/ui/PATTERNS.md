@@ -512,7 +512,6 @@ the ones that come with Kothar, the user's own (Add your own server), and commun
  └──────────────────────────────────────────────────────────┘
      ( How do I use Kothar? ) ( What are spaces? ) ( Plan my week )
 
-        Community extensions to try: Git · Notes · Research
 ```
 
 - **The message box is the action.** An empty chat has no glyph tile and says only what the box can't: an

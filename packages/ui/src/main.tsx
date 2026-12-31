@@ -34,7 +34,7 @@ import { MarketContext } from './market-context.ts'
 import { MarketplaceDialog } from './marketplace-dialog.tsx'
 import type { MarketKindFilter } from './market-shared.tsx'
 import { slashSkillsOf, useProvideSlashSkills } from './chat/slash-skills.tsx'
-import { extensionsSetUp, retireSetupKeys, setUpDone } from './setup-parts.tsx'
+import { retireSetupKeys, setUpDone } from './setup-parts.tsx'
 import { useSetupGate } from './setup-gate.ts'
 import { ImportSetupDialog, SetupScreen } from './setup-views.tsx'
 import { NoSpaceOpen } from './no-space-open.tsx'
@@ -971,8 +971,6 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
                 loaded={state.loaded}
                 newSpace={newSpaceForInbox}
                 extensions={extensions}
-                // Not for someone who turned community extensions on, or installed one, in setup.
-                suggest={marketplaceOn && !extensionsSetUp(state.workFolder.setup)}
                 connected={connected}
                 send={send}
                 select={select}

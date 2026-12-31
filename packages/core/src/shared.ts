@@ -786,17 +786,6 @@ const givenName = (text: string) =>
 export const SUBAGENT_NAME_MAX = 48
 
 /**
- * The community extensions setup and Home's first welcome suggest, each with a switch, in this order: a short line
- * each, the first words of the extension's own manifest description (which runs to a paragraph), so it reads the same
- * everywhere. Shipped with Kothar, so showing them reads nothing from the network; only turning one on installs it
- * (market.installSuggested). The Marketplace has the rest.
- */
-export const SUGGESTED_EXTENSIONS: readonly { id: string; name: string; repo: string; line: string }[] = [
-  { id: 'git', name: 'Git', repo: 'billwang7599/kothar-git', line: "A Git tab for spaces with git folders: each checkout's branch, changes and pull request." },
-  { id: 'notes', name: 'Notes', repo: 'billwang7599/kothar-notes', line: 'Markdown notes, shared with the spaces you pick.' },
-  { id: 'deep-research', name: 'Research', repo: 'billwang7599/kothar-deep-research', line: 'Long research that ends in a cited report.' },
-]
-/**
  * The catalog's examples for extension authors (Hello, from kothar-sample-extension): the Marketplace lists them only in Debug
  * mode, so everyone else sees only extensions meant for use. One already installed still shows, as installed.
  */
@@ -1867,7 +1856,7 @@ export type ClientMessage =
   | { type: 'marketplace.list'; saved?: true }
   // Installs the catalog entry from its repo's latest release, or updates it, then sends everyone market.installed (and
   // themes.updated for a theme); replies market.installFailed if it can't. turnOn (an extension not yet installed, once
-  // the user confirmed): turns it on too, and community extensions, as market.installSuggested does; asks is what the
+  // the user confirmed): turns it on too, and community extensions, as movedOut.install does; asks is what the
   // question said it asks for, and it's refused if the release asks for more or it's installed by now. confirmed (an update
   // of one that's on): what the user was shown and said yes to; it stays on only if that's what arrives (coversUpdate).
   | { type: 'market.install'; kind: MarketKind; id: string; turnOn?: true; asks?: Asks; confirmed?: ConfirmedUpdate }
@@ -1899,9 +1888,6 @@ export type ClientMessage =
   // Install on that notice, once the user confirmed: installs it from the Marketplace and turns it on (and community
   // extensions). asks: as market.install's. Replies market.installFailed if it can't.
   | { type: 'movedOut.install'; id: string; asks: Asks }
-  // A switch in Home's first welcome (SUGGESTED_EXTENSIONS), once the user confirmed: installs it from the Marketplace
-  // and turns it on (and community extensions), as movedOut.install does. Replies market.installFailed if it can't.
-  | { type: 'market.installSuggested'; id: string; asks: Asks }
   // Show in Finder, for an extension view's text with reveal: only inside Kothar's own folders (host.reveal's rule).
   | { type: 'reveal'; path: string }
   // Which of the paths a chat's messages mention exist in its folders, checkouts, work folder or garage folder, as

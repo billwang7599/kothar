@@ -36,7 +36,6 @@ import {
   type ToolCost,
   type Upload,
   type UpgradeAction,
-  SUGGESTED_EXTENSIONS,
   isExample,
   isExtensionUse,
   isRecord,
@@ -772,7 +771,7 @@ function marketHandlers(deps: MarketDeps) {
       if (kind === 'extension' && deps.builtInIds.has(id)) {
         return reply({ type: 'market.installFailed', kind, id, error: `A built-in extension is already called "${id}"` })
       }
-      // The Marketplace's Install, after the user confirmed: installs it and turns it on, as setup's suggestions do. For
+      // The Marketplace's Install, after the user confirmed: installs it and turns it on, as movedOut.install does. For
       // one that's installed it counts for nothing: an update stays on only as what the user confirmed (confirmed).
       const update = marketplace.installed().some((item) => item.kind === kind && item.id === id)
       if (kind === 'extension' && message.turnOn === true && !update) return installAndTurnOn(id, message.asks, reply)
@@ -794,13 +793,6 @@ function marketHandlers(deps: MarketDeps) {
     'movedOut.install': (message, reply) => {
       const id = String(message.id)
       if (!MOVED_OUT.some((moved) => moved.id === id)) return reply({ type: 'market.installFailed', kind: 'extension', id, error: `"${id}" didn't leave Kothar` })
-      installAndTurnOn(id, message.asks, reply)
-    },
-    // A switch in Home's first welcome, after the user confirmed: only the few Kothar suggests (SUGGESTED_EXTENSIONS),
-    // installed and turned on the same way.
-    'market.installSuggested': (message, reply) => {
-      const id = String(message.id)
-      if (!SUGGESTED_EXTENSIONS.some((s) => s.id === id)) return reply({ type: 'market.installFailed', kind: 'extension', id, error: `"${id}" isn't one Kothar suggests` })
       installAndTurnOn(id, message.asks, reply)
     },
     'market.checkLocal': (message, reply) => {

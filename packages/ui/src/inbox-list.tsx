@@ -36,8 +36,6 @@ const FRAME_MS = 16
 type InboxListProps = InboxComposeProps & {
   // Kothar's extensions, for those with something to download.
   extensions: ExtensionInfo[]
-  /** Say which community extensions there are, before the first message (inbox-welcome.tsx). */
-  suggest?: boolean
   /** Leaves the Inbox for this chat. */
   select: (chatId: string) => void
 }
@@ -107,7 +105,7 @@ export function focusCard(entry: InboxEntry, wait = FIND_MS) {
  * box to start something new in any space (inbox-compose.tsx).
  * Memoized: the window draws every frame while a reply streams, and its chats (main.tsx's, quiet.ts) stay the same then.
  */
-export const InboxList = memo(function InboxList({ extensions, suggest = false, ...compose }: InboxListProps) {
+export const InboxList = memo(function InboxList({ extensions, ...compose }: InboxListProps) {
   const { chats, loaded, connected, send, select } = compose
   const entries = inboxEntries(chats)
   const cards = setupCards(extensions)
@@ -326,7 +324,7 @@ export const InboxList = memo(function InboxList({ extensions, suggest = false, 
           </p>
           {box}
           <HeldPlace rows={shownRows} opens={openKey && openKey === itself ? itself : undefined} />
-          {unused && <InboxWelcome connected={connected} ask={(text) => ask(unused, text)} extensions={extensions} suggest={suggest} />}
+          {unused && <InboxWelcome connected={connected} ask={(text) => ask(unused, text)} />}
           {!empty && (
             <div className="mx-auto flex w-full max-w-column flex-col gap-20 pb-16" ref={rows} onKeyDown={moveBetweenRows} data-inbox-rows>
               {waiting.length > 0 && (

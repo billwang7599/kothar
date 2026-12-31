@@ -178,8 +178,7 @@ chat you were in.
 - Once sent, it shows under **Replies** as **Working…**, and that row becomes the answer. If you ask one space twice, its
   row shows the latest.
 - Until General has its first message, a few questions to start with wait under the box, sent to General when you click
-  one. When you're new, a line also names a few **community extensions** to try (Git, Notes, Research); click one to see
-  it in the Marketplace. Nothing is downloaded until you install one.
+  one. 
 - What you haven't sent is kept, apart from what you were typing in that space's chat. If the space is deleted
   before you send, Kothar asks you to choose another.
 - It's for text. To send pictures or files, or use a command such as `/model`, open the space's chat.

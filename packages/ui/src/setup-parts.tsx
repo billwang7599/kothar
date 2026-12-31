@@ -31,9 +31,6 @@ export function retireSetupKeys() {
 /** Setup was gone through to the end in this main folder. */
 export const setupFinished = (setup: FirstRunState | undefined) => setup?.done === true
 
-/** Community extensions were dealt with in setup (turned on, or one installed): Home's first welcome leaves its suggestions out. */
-export const extensionsSetUp = (setup: FirstRunState | undefined) => !!setup?.extensions
-
 /** A top-level chat the user made: not the one every install starts with, an extension's chat or a subagent. */
 const hasSpace = (chats: Pick<ChatInfo, 'id' | 'parentId' | 'extension'>[]) =>
   chats.some((c) => c.id !== FIRST_SPACE_ID && !c.parentId && !c.extension)

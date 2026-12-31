@@ -11,9 +11,9 @@ import { sandboxingMachine } from './adapters/test-machine.ts'
 import { seedNewInstall } from './settings-file.ts'
 import { openCore, type Core } from './core.ts'
 import { loadCommunityExtensions } from './community-import.ts'
-import { MOVED_OUT, retireCommunityCopies } from './moved-out.ts'
+import { retireCommunityCopies } from './moved-out.ts'
 import { savedOn, savedSwitch } from './main.ts'
-import { SUGGESTED_EXTENSIONS, type CatalogEntry, type CoreMessage } from './shared.ts'
+import type { CatalogEntry, CoreMessage } from './shared.ts'
 import { CATALOG_URL, fakeGitHub } from './test-github.ts'
 import { until } from './test-wait.ts'
 
@@ -175,10 +175,8 @@ it('never puts one installed already back in from a window that still offers it'
   t.handle({ type: 'movedOut.install', id: 'notes', asks: ASKS })
   await until(() => t.core.extensions().find((e) => e.id === 'notes')?.enabled === true)
   t.handle({ type: 'extension.setEnabled', extensionId: 'notes', enabled: false })
-  // Two more windows, one with the notice, one with setup's suggestions.
   t.handle({ type: 'movedOut.install', id: 'notes', asks: ASKS })
-  t.handle({ type: 'market.installSuggested', id: 'notes', asks: ASKS })
-  await until(() => t.replies.filter((r) => r.type === 'market.installFailed').length === 2)
+  await until(() => t.replies.some((r) => r.type === 'market.installFailed'))
   expect(t.replies.at(-1)).toMatchObject({ type: 'market.installFailed', id: 'notes', error: 'Notes is already installed.' })
   expect(t.core.extensions().find((e) => e.id === 'notes')?.enabled).toBe(false)
 })
@@ -324,26 +322,6 @@ it('startCore uninstalls the Marketplace copy of a built-in Home itself', () => 
   const mainSource = readFileSync(new URL('./main.ts', import.meta.url), 'utf8')
   expect(mainSource).toContain('if (!options.extensions) retireCommunityCopies(garage, extensions.map((extension) => extension.id))')
   expect(mainSource.indexOf('retireCommunityCopies(garage')).toBeLessThan(mainSource.indexOf('await loadCommunityExtensions('))
-})
-
-it("installs and turns on one Home's first welcome suggests, from a new install, and nothing it doesn't suggest", async () => {
-  const garage = tempGarage()
-  seedNewInstall(garage, 'standard')
-  const t = start(garage)
-  // A new install: community extensions start off; the suggestion turns them on with it.
-  expect(t.core.extensions().some((e) => e.id === 'notes')).toBe(false)
-  t.handle({ type: 'market.installSuggested', id: 'notes', asks: ASKS })
-  await until(() => t.core.extensions().find((e) => e.id === 'notes')?.enabled === true)
-  expect(t.core.extensions().find((e) => e.id === 'notes')?.community).toMatchObject({ source: 'marketplace', repo: 'billwang7599/kothar-notes' })
-  expect(settingsOf(garage).communityExtensions).toBe(true)
-  await until(() => t.core.extensions().find((e) => e.id === 'notes')?.community?.running === '1.0.0')
-  expect(t.core.restart().changes).toEqual([])
-  // Not a suggestion: refused before anything is fetched or installed.
-  t.handle({ type: 'market.installSuggested', id: 'hello', asks: ASKS })
-  expect(t.replies.at(-1)).toMatchObject({ type: 'market.installFailed', kind: 'extension', id: 'hello' })
-  expect(t.core.extensions().some((e) => e.id === 'hello')).toBe(false)
-  // Every suggestion is one that left Kothar for the Marketplace, so its repo is the one Kothar knows.
-  for (const s of SUGGESTED_EXTENSIONS) expect(MOVED_OUT.find((m) => m.id === s.id)).toMatchObject({ name: s.name, repo: s.repo })
 })
 
 // Browser left in round 2 and came back into Kothar, off until the user connects Chrome: an install that had it on

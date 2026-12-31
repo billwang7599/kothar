@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// What Home says while General is unused: what to ask it, starters sent on a click, and the community extensions there are.
+// What Home says while General is unused: what to ask it, and starters sent on a click.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { act, type ComponentProps } from 'react'
@@ -7,8 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { SUGGESTED_EXTENSIONS, type ClientMessage, type ExtensionInfo } from '@kothar/core/shared'
-import { SUGGESTED_LINE } from './chat/suggested-extensions.tsx'
+import type { ClientMessage } from '@kothar/core/shared'
 import { draftOf, resetDraftsForTests, saveDraft } from './drafts.ts'
 import { EngineBlockContext } from './engine-state.tsx'
 import { NOTHING_WAITS } from './inbox-cards.ts'
@@ -74,6 +73,8 @@ test('a new user gets one line over the box and three questions under it; showin
   expect(line()).toBe('What do you want to get done?')
   expect(welcome()!.querySelector('p')).toBeNull()
   expect(starters().map((b) => b.textContent)).toEqual(['How do I use Kothar?', 'What are spaces?', 'Plan my week'])
+  // Nothing else to read or pick before the first message.
+  expect(welcome()!.textContent).toBe('How do I use Kothar?What are spaces?Plan my week')
   expect(host.textContent).not.toContain(NOTHING_WAITS)
   expect(sent).toEqual([])
 })
@@ -130,22 +131,4 @@ test('the questions wait while Kothar isn’t connected, and with the engine sig
   act(() => starters()[0]!.click())
   expect(sent).toEqual([])
   expect(host.textContent).toContain('Claude Code isn’t signed in.')
-})
-
-test('each suggestion says what its extension’s own manifest says first, so Git reads the same everywhere', () => {
-  // kothar-git's manifest.json: "A Git tab for spaces with git folders: each checkout's branch, changes and pull request, …"
-  expect(SUGGESTED_EXTENSIONS.find((s) => s.id === 'git')!.line).toBe("A Git tab for spaces with git folders: each checkout's branch, changes and pull request.")
-})
-
-test('a new user also gets one quiet line of community extensions, less those installed', () => {
-  const line = () => host.querySelector('[data-suggested-extensions]')
-  render([general()])
-  expect(line()).toBeNull()
-  render([general()], { suggest: true })
-  expect(line()!.textContent).toBe(`${SUGGESTED_LINE} ${SUGGESTED_EXTENSIONS.map((s) => s.name).join(' · ')}`)
-  const installed = (id: string) => ({ id, name: id, description: '', enabled: true, community: true, settings: [], values: {} }) as unknown as ExtensionInfo
-  render([general()], { suggest: true, extensions: SUGGESTED_EXTENSIONS.map((s) => installed(s.id)) })
-  expect(line()).toBeNull()
-  render([general({ status: 'running' })], { suggest: true })
-  expect(line()).toBeNull()
 })
