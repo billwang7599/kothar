@@ -261,12 +261,9 @@ test('in the desktop app, Add folder… picks several folders at once', async ()
   expect(button('Import selected')!.disabled).toBe(false)
 })
 
-test('New space offers Import from your setup…, and Rename doesn’t', () => {
-  let imported = 0
-  const props = { connected: true, send: () => {}, close: () => {}, importProjects: () => imported++ }
-  render(<NameDialog request={{ kind: 'new' }} {...props} />)
-  click(button('Import from your setup…')!)
-  expect(imported).toBe(1)
+test('New space is only a name and a folder: no Import from your setup… (⌘P and setup have it)', () => {
+  render(<NameDialog request={{ kind: 'new' }} connected send={() => {}} close={() => {}} />)
+  expect(button('Import from your setup…')).toBeUndefined()
   // Cancel and Create wrap together, so a narrow window never leaves Create alone on its own row.
   const pair = button('Create')!.closest('[data-dialog-buttons]')!
   expect([...pair.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Cancel', 'Create'])

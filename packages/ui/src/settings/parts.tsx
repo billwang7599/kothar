@@ -2,7 +2,7 @@
 // page of its own (OWN_PAGES), every other one as a section of Agents (placeOf). None is on the Extensions page, which
 // lists only what's installed from the Marketplace.
 import type { ExtensionInfo } from '@kothar/core/shared'
-import { DocsLink, ExtensionPage, summaryOf } from './extensions.tsx'
+import { DocsLink, ExtensionPage, hasInspector, summaryOf } from './extensions.tsx'
 import { onPairedDevice } from '../paired-device.ts'
 import { Section } from './rows.tsx'
 import { hasRowsOf, isTroubled, OWN_PAGE_ANCHORS, PARTS_PAGE, placeOf, type OwnPage } from './search.ts'
@@ -37,7 +37,7 @@ export function PartPage({ page, extensions, connected, send, openMarketplace }:
   return (
     <section id={OWN_PAGE_ANCHORS[page]} aria-label={part?.name ?? page} className="flex scroll-mt-12 flex-col rounded transition-colors">
       {part ? (
-        <ExtensionPage extension={part} connected={connected} send={send} openMarketplace={openMarketplace} as="own" more={MORE[page]} turnOn={turnOn?.label} waiting={turnOn?.waiting} elsewhere={elsewhere} />
+        <ExtensionPage extension={part} connected={connected} send={send} openMarketplace={openMarketplace} as="own" more={MORE[page]} turnOn={turnOn?.label} waiting={turnOn?.waiting} elsewhere={elsewhere} inspector={hasInspector(extensions)} />
       ) : (
         <p className="text-sm text-muted">{connected ? 'This part of Kothar isn’t loaded.' : 'Connecting to Kothar…'}</p>
       )}

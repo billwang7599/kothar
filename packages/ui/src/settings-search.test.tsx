@@ -175,7 +175,8 @@ test('each prompt is a closed row that says if it was edited, tool descriptions 
   render('browser', undefined, [], extensions)
   const folds = () => [...dialog().querySelectorAll<HTMLDetailsElement>('details[data-advanced="extension:browser"] details')]
   expect(folds().every((fold) => !fold.open)).toBe(true)
-  const lines = [...dialog().querySelectorAll('section[aria-label="Prompts"] summary')].map((line) => line.textContent)
+  const prompts = [...dialog().querySelectorAll('section')].findLast((s) => s.querySelector('h3')?.textContent === 'Prompts')!
+  const lines = [...prompts.querySelectorAll('summary')].map((line) => line.textContent)
   expect(lines).toEqual(['When to browse', 'Tool descriptions (2)Edited', 'browser_open', 'browser_findEdited'])
   revealSetting('prompt-browser-tool-browser-find')
   await settled(() => expect(scrolled).toContain('prompt-browser-tool-browser-find'))

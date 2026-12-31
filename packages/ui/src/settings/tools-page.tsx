@@ -69,7 +69,8 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], aboutY
                     <span className="text-muted">before your first message</span>
                   </>
                 ) : (
-                  <span className="text-muted">What a space’s agents get before your first message.</span>
+                  // An empty line, so “Counting…” has its room when another space is picked.
+                  '\u00a0'
                 )}
               </Text>
             )}

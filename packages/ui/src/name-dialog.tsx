@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ChatInfo, ClientMessage } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, ErrorText, Hint, MOTION, useReturnFocus } from './controls.tsx'
+import { Button, CHAT_NOUN, ErrorText, MOTION, useReturnFocus } from './controls.tsx'
 import { folderName } from './state.ts'
 import type { NameRequest } from './sidebar.tsx'
 import { onPairedDevice } from './paired-device.ts'
@@ -25,8 +25,6 @@ type NameDialogProps = {
   connected: boolean
   send: (m: ClientMessage) => void
   close: () => void
-  /** Import from your setup instead: several folders at once, each its own space, and other apps' config. */
-  importProjects?: () => void
 }
 
 /** Whether another space already has this name, ignoring case and spaces around it. */
@@ -36,7 +34,7 @@ export const nameTaken = (chats: NonNullable<NameDialogProps['chats']>, name: st
 }
 
 /** New space: its name, then an optional folder that can fill the name in (not on a paired device: it's the computer's). Spaces are renamed in place, not here. */
-export function NameDialog({ request, chats = [], refused, pickFolder, connected, send, close, importProjects }: NameDialogProps) {
+export function NameDialog({ request, chats = [], refused, pickFolder, connected, send, close }: NameDialogProps) {
   const [shown, setShown] = useState<NameRequest | null>(null)
   const [name, setName] = useState('')
   const [folder, setFolder] = useState('')
@@ -161,13 +159,6 @@ export function NameDialog({ request, chats = [], refused, pickFolder, connected
                   </div>
                 </div>}
                 <div className="flex flex-wrap justify-end gap-8">
-                  {importProjects && (
-                    <Hint text="Folders, MCP servers, skills and instructions">
-                      <Button type="button" variant="ghost" className="mr-auto -ml-12" disabled={!connected} onClick={importProjects}>
-                        Import from your setup…
-                      </Button>
-                    </Hint>
-                  )}
                   {/* Cancel and Create wrap as a pair, so a narrow window never leaves Create alone on a row. */}
                   <span className="ml-auto flex gap-8" data-dialog-buttons>
                     <Dialog.Close asChild>

@@ -8,7 +8,7 @@ import { Button, ErrorText, GROUP, Hint, Select, showToast, Switch } from '../co
 import { UsesList } from '../market-shared.tsx'
 import { ExtensionViewer } from '../extension-view.tsx'
 import { Text } from '../text-row.tsx'
-import { Advanced, Fold, linked, SettingRow, WithMore } from './rows.tsx'
+import { Advanced, Fold, linked, Section, SettingRow, WithMore } from './rows.tsx'
 import { placeOf, promptsOnly, settingAnchor } from './search.ts'
 import type { Page, PageProps } from './types.ts'
 import { UpdateRow } from './item-updates.tsx'
@@ -119,7 +119,7 @@ export const extensionPages = (extensions: ExtensionInfo[]): Page[] =>
           <>
             {restart && <RestartNotice restart={restart} running={running ?? 0} connected={connected} send={send} />}
             {/* Its row under Installed opens it and the page's title names it, so its first row leads with what it does. */}
-            <ExtensionPage as="own" extension={extension} connected={connected} send={send} openMarketplace={openMarketplace} communityExtensions={communityExtensions} newVersion={newVersionOf(extension, props)} restart={restart?.canRestart && <RestartButton restart={restart} running={running ?? 0} connected={connected} send={send} />} />
+            <ExtensionPage as="own" extension={extension} connected={connected} send={send} openMarketplace={openMarketplace} communityExtensions={communityExtensions} newVersion={newVersionOf(extension, props)} inspector={hasInspector(extensions)} restart={restart?.canRestart && <RestartButton restart={restart} running={running ?? 0} connected={connected} send={send} />} />
           </>
         )
       },
@@ -189,11 +189,13 @@ type ExtensionPageProps = SetupProps & {
   communityExtensions?: boolean
   /** Its new version's row, first under Updates, whether it's on or off. */
   newVersion?: ReactNode
+  /** The Inspector is on, so what's said about prompts can point to it (hasInspector). */
+  inspector?: boolean
   /** Restarts Kothar: offered while an update waits for the extension to be free. */
   restart?: ReactNode
 }
 
-export function ExtensionPage({ extension, connected, send, openMarketplace, as = 'sub', more, turnOn, waiting, elsewhere, communityExtensions = false, newVersion, restart }: ExtensionPageProps) {
+export function ExtensionPage({ extension, connected, send, openMarketplace, as = 'sub', more, turnOn, waiting, elsewhere, communityExtensions = false, newVersion, inspector = false, restart }: ExtensionPageProps) {
   const { enabled, community, alwaysOn } = extension
   // Turned on but the first step isn't done: Cancel backs out, in the same place (and the same button, so focus stays).
   const cancels = !!turnOn && enabled && waiting !== undefined && extension.needs === waiting
@@ -351,7 +353,7 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
             {viewFolded && view}
           </div>
         )}
-        {prompts && <PromptsSection extension={extension} connected={connected} send={send} />}
+        {prompts && <PromptsSection extension={extension} inspector={inspector} connected={connected} send={send} />}
       </Advanced>
     ) : null}
     </>
@@ -443,14 +445,9 @@ const WHERE: Record<PromptInfo['where'], string> = {
 
 // The extension's prompts (Extension.prompts and its tools' descriptions): the text agents are sent, which the user can
 // change, with Reset to default. Each has an id (prompt-<extension>-<prompt>) that the Inspector's Edit links scroll to.
-function PromptsSection({ extension, connected, send }: SetupProps) {
+function PromptsSection({ extension, inspector, connected, send }: SetupProps & { inspector: boolean }) {
   return (
-    <section aria-label="Prompts" className="flex flex-col">
-      <h3 className="text-ui font-semibold">Prompts</h3>
-      <p className="pb-4 text-sm text-muted">
-        What {extension.name} tells agents. Your edits are sent instead of the defaults; the Inspector shows each where
-        it’s sent.
-      </p>
+    <Section title="Prompts" hint={`What ${extension.name} tells agents.`} more={promptsMore(inspector)} plain>
       {extension.fixedInstructions && (
         <p className="pb-4 text-sm text-faint">It also adds instructions it doesn’t name as prompts, so they can’t be edited.</p>
       )}
@@ -462,9 +459,13 @@ function PromptsSection({ extension, connected, send }: SetupProps) {
           save={savePromptOf(extension, send)}
         />
       </div>
-    </section>
+    </Section>
   )
 }
+
+/** What editing a prompt does, behind the ⓘ of each Prompts heading; the Inspector only while it's there to look in. */
+export const promptsMore = (inspector: boolean) => `Your edit is sent instead of the default${inspector ? '; the Inspector shows where each is sent' : ''}.`
+export const hasInspector = (extensions: readonly ExtensionInfo[]) => extensions.some((e) => e.id === 'inspector' && e.enabled)
 
 export const promptAnchor = (extension: string, prompt: string) => `prompt-${extension}-${prompt.replace(/[^a-z0-9-]/gi, '-')}`
 

@@ -130,7 +130,7 @@ test('Context is what the agent is given: no permissions summary or Change…, w
 })
 
 test('the work folder and install command sit at the end of the folders panel, with no Advanced fold and no Permissions block', () => {
-  const space: ChatView = { ...base, id: 'space', name: 'Storefront', workDir: '/w/space' }
+  const space: ChatView = { ...base, id: 'space', name: 'Storefront', workDir: '/w/space', folders: ['/code/a'] }
   folders([space], 'space')
   expect(host.querySelector('section[aria-label="Permissions"]')).toBeNull()
   expect(host.querySelector('details')).toBeNull()
@@ -141,6 +141,15 @@ test('the work folder and install command sit at the end of the folders panel, w
   expect(install.querySelector('textarea')).toBeNull()
   act(() => install.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click())
   expect(install.querySelector('textarea')).not.toBeNull()
+})
+
+test('the install command waits for a folder, unless one is set already', () => {
+  const shown = (change: Partial<ChatView>) => {
+    folders([{ ...base, id: 'space', name: 'Trip', workDir: '/w/space', ...change }], 'space')
+    return !!host.querySelector('section[aria-label="Install command"]')
+  }
+  expect([shown({}), shown({ folders: ['/code/a'] }), shown({ setupScript: 'npm ci' })]).toEqual([false, true, true])
+  expect(host.querySelector('section[aria-label="Work folder"]')).not.toBeNull()
 })
 
 test.each([

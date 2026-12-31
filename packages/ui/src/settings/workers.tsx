@@ -5,7 +5,7 @@ import { type ClientMessage, type ContextItem, type ExtensionInfo, type WorkersS
 import { AboutYouEditor, UnreadNote } from '../context-panel.tsx'
 import { Button, GROUP, Switch } from '../controls.tsx'
 import { Slider, useSliderValue } from '../slider.tsx'
-import { promptAnchor, PromptFold, PromptRows } from './extensions.tsx'
+import { hasInspector, promptAnchor, PromptFold, PromptRows, promptsMore } from './extensions.tsx'
 import { PathText, TextRow } from '../text-row.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
 import { PartSections } from './parts.tsx'
@@ -124,7 +124,6 @@ function LimitRow({ limit, disabled, send }: { limit: number; disabled: boolean;
 }
 
 export const CORE_PROMPTS_INTRO = 'Kothar’s own prompts, sent with every message of the chats they apply to.'
-const CORE_PROMPTS_MORE = 'Your edit is sent instead of the default; the Inspector shows where each is sent.'
 
 export const LINKED_TITLE = 'Also from your other apps'
 
@@ -180,7 +179,7 @@ export function AgentsPage(props: PageProps) {
       <Advanced page="agents">
         <MoreWorkers workers={workers} connected={connected} send={send} openPage={props.openPage} />
         <PartSections {...props} />
-        <Section id={ANCHORS.prompts} title="Prompts" hint={CORE_PROMPTS_INTRO} more={CORE_PROMPTS_MORE} plain>
+        <Section id={ANCHORS.prompts} title="Prompts" hint={CORE_PROMPTS_INTRO} more={promptsMore(hasInspector(extensions))} plain>
           <div className={`${GROUP} empty:hidden`}>
             {workers && (
               <PromptFold

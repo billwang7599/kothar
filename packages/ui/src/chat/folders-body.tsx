@@ -13,6 +13,8 @@ export function FoldersBody(props: SpaceFoldersProps & { failures?: DropFailure[
   // The space's work folder, once its first message has picked one.
   const workDir = space.workDir
   const ownLabel = OWN_SOURCE[chat.parentId ? 'subagent' : 'space']
+  // It runs in a worktree of the space's folder, so it waits for one, unless a command is set already.
+  const installs = !chat.parentId && (chat.folders.length > 0 || !!chat.setupScript)
   const pathItems = (items ?? []).filter((item) => item.section !== 'agents')
   const missing = pathItems.filter((item) => item.missing).length
   const nameOf = (id: string) => chats.find((c) => c.id === id)?.name ?? id
@@ -55,10 +57,10 @@ export function FoldersBody(props: SpaceFoldersProps & { failures?: DropFailure[
         {/* A subagent works for one session, which has its folders from the start: one added now would never reach it. */}
         {!chat.worker && <AddRow chatId={chat.id} disabled={locked} send={send} pickers={pickers} />}
       </div>
-      {(workDir || !chat.parentId) && (
+      {(workDir || installs) && (
         <div className="flex flex-col gap-2 pr-12">
           {workDir && <WorkFolderRow chatId={chat.id} path={workDir} disabled={!connected} send={send} errors={props.terminalErrors} />}
-          {!chat.parentId && <SetupScriptRow chatId={chat.id} script={chat.setupScript ?? ''} disabled={locked} send={send} />}
+          {installs && <SetupScriptRow chatId={chat.id} script={chat.setupScript ?? ''} disabled={locked} send={send} />}
         </div>
       )}
     </div>

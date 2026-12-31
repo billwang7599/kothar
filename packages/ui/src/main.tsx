@@ -1100,10 +1100,6 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
             connected={connected}
             send={nameRequest?.forInbox ? makeForInbox : send}
             close={() => setNameRequest(null)}
-            importProjects={() => {
-              setNameRequest(null)
-              importProjects()
-            }}
           />
           <ImportSetup
             open={importing}
