@@ -769,10 +769,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   doesn't ask: nothing is at work yet.
 - **A start opens on what engines answered last time** (`engines-seen.ts`, `engines.json`; `askEngines` in core.ts):
   asking takes as long as the slowest engine (1.3–1.9 s for Antigravity on a Mac), and the answers are nearly always
-  the same. Every engine is still asked at every start. A window waits for one it can't go by the last answer of: never
-  met, or on but not installed or signed out then, so neither shows and is taken back a second later; and for all of them
-  while none is on, as setup comes next. Extensions start (`onStart`) before the window, as before; queued messages wait
-  for this run's answers. An answer cut off by a quit is never kept.
+  the same. Each engine that's on is still asked at every start; one that's off is asked when it's turned on. A window
+  waits for one it can't go by the last answer of: never met, or on but not installed or signed out then, so neither
+  shows and is taken back a second later; and for all of them while none is on, as setup comes next. Extensions start
+  (`onStart`) before the window, as before; queued messages wait for this run's answers. An answer cut off by a quit
+  is never kept.
 - **The chats' logs are read before the core opens, in small pieces** (`logs-ahead.ts`): openCore reading 257 MB of them
   at once held the process for 0.8 s, and the start page's frames with it. They're read under the main folder's lock, and
   while the login shell is still asked for its PATH, which nothing before the extensions needs. A log with anything wrong
