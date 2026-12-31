@@ -41,6 +41,7 @@ import type { Answers, ChangeItem, Machine, ChatEntry, ChatInfo, ChatStatus, Com
 import { accountName, estimateTokens, formatTokens, withoutBidiControls } from './shared.ts'
 import { timeWords } from './time-words.ts'
 import { dropSaves, landSaves, savedFile, writeFileLater } from './safe-save.ts'
+import { isOffered } from './tool-offered.ts'
 import { messageOf, within, writeFileAtomic } from './util.ts'
 
 // host.reviewSubagent's actions, and how its Activity row words each.
@@ -681,7 +682,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
         const caller = summaryOf(chat.info)
         const find = () => {
           for (const owner of deps.extensions) {
-            const tool = deps.isOn(owner) ? toolsOf(owner, chat).find((t) => t.name === name && t.offered(caller)) : undefined
+            const tool = deps.isOn(owner) ? toolsOf(owner, chat).find((t) => t.name === name && isOffered(owner, t, caller, extensionError)) : undefined
             if (tool) return { owner, tool }
           }
         }

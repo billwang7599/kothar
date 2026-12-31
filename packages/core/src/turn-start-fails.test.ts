@@ -125,6 +125,14 @@ describe('an extension tool whose offered is faulty', () => {
     expect(t.errors).toEqual(['Digger: Its tool "dig" was left out: boom', 'Digger: Its tool "made" was left out: boom'])
     expect(t.sessions[0]!.options.instructions).not.toContain('hide')
   })
+
+  it("is not on for another extension that calls it, which hears so; the healthy ones still answer", async () => {
+    const t = start([extension('digger', { tools: [tool('dig', boom), tool('fill')] })])
+    const id = t.space('One')
+    await expect(t.host().callTool(id, 'dig', {})).rejects.toThrow('No tool "dig" is on for One')
+    await expect(t.host().callTool(id, 'fill', {})).resolves.toBe('ok')
+    expect(t.errors).toEqual(['Digger: Its tool "dig" was left out: boom'])
+  })
 })
 
 describe.each(['planning', 'opening'] as const)('a turn whose %s throws', (where) => {
