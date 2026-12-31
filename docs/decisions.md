@@ -399,7 +399,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   often didn't, and 25 piled up. It closes only tabs whose chat it recorded, by DevTools target id, which Chrome never
   gives twice; when unsure, the tab stays. Through the extension, a tab in front in any window counts as being looked
   at; straight to Chrome only the page with the keyboard focus does, since DevTools doesn't say more (one an agent
-  clicked or typed in goes on saying it has it, so there it can stay open longer).
+  clicked or typed in goes on saying it has it, so there it may never close by itself, not even as the turn ends).
 - **A tab closes by how long nobody used it, never by how many there are.** Waiting for a turn to end let a long one pile
   up 15, so one a working chat moved off closes after 5 minutes, and a chat's own after 30 minutes idle (it was 12 hours).
   Closing is cheap to undo: the chat is told the address when it comes back, and Kothar never reopens a page by itself,

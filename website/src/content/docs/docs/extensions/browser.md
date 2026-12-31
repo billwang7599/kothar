@@ -23,7 +23,8 @@ description: Agents browse in your own Chrome, with your logins, in the backgrou
   tab is told its address, so it can open it again.
 - **What never closes on you:** a tab you're looking at, were asked to look at, or dragged out of the group, and one
   still saving a download. A tab with text typed and not sent stays longer: up to 12 hours for the one the agent ended
-  its turn on, 30 minutes for one it moved on from while working.
+  its turn on, 30 minutes for one it moved on from while working. Without the Kothar extension, a tab an agent clicked
+  or typed in may stay open until you close it: Chrome can't say whether you're on it.
 - Chrome shows a **Kothar started debugging this browser** bar while an agent is using a tab. It's Chrome's own, and
   Kothar can't hide it, but Kothar lets go of a tab about 20 seconds after an agent last used it, and the bar goes with
   the last one. The tab stays open, and the agent picks it up again when it needs it. A tab with an open dialog, a
