@@ -148,6 +148,8 @@ test('what it lists, in view, tells nobody; with a dialog over it, the window be
   await open()
   await ask('listed')
   await press(',', 'Comma')
+  // Settings loads on demand, which can take over a second on a busy computer.
+  await act(() => vi.dynamicImportSettled())
   await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull())
   await ask('under Settings')
   await told('under Settings')
