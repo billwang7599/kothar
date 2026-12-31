@@ -47,10 +47,10 @@ const inFirefox = () => inBrowser() && /\bFirefox\//.test(navigator.userAgent)
 
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th']
 
-// ⌘1 is Home, the screen the window opens on; the rest go to the spaces in the sidebar's order, General left out.
+// ⌘1 is Home, the screen the window opens on; the rest go to the spaces as the sidebar lists them.
 const JUMPS: ShortcutAction[] = Array.from({ length: 9 }, (_, i) => ({
   id: `jump${i + 1}`,
-  label: i ? `Go to the ${ORDINALS[i - 1]} space besides General` : 'Go to Home',
+  label: i ? `Go to the ${ORDINALS[i - 1]} space in the sidebar` : 'Go to Home',
   defaultKeys: `Mod+${i + 1}`,
 }))
 

@@ -1,4 +1,3 @@
-import { FIRST_SPACE_ID } from '@kothar/core/shared'
 import { listedAt, olderOpen, sectionOf } from './space-order.ts'
 import { chatTree, type ChatView } from './state.ts'
 
@@ -34,6 +33,6 @@ export function stepSpace(chats: ChatView[], selectedId: string, by: -1 | 1): st
   return order[at + by]?.id
 }
 
-/** The nth space (from 1) with General left out, as ⌘2…9 jump to them. General has no number: Home (⌘1) writes to it. */
+/** The nth space (from 1) as the sidebar shows them, General among them: ⌘2…9 jump to these, as ⌘1 is Home. */
 export const nthSpace = (chats: ChatView[], n: number): string | undefined =>
-  shownSpaces(chats).filter((c) => c.id !== FIRST_SPACE_ID)[n - 1]?.id
+  shownSpaces(chats)[n - 1]?.id
