@@ -968,10 +968,14 @@ export type ExtensionChange = {
 // searchText: the card's words as Search (⌘O) finds them, one block per line; nothing when the card has none to find (the
 // thing it showed is gone). Without it the card can't be found. Called for each of its cards on every search, so keep it
 // quick and synchronous.
+// waiting: whether the card waits for the user's answer now (its buttons approve or refuse something). While it does,
+// it's drawn as an approval is, with an amber edge; once it doesn't, it's a plain card. Asked at each draw, after render;
+// keep it synchronous. A Kothar without it draws a plain card.
 export type ExtensionNoteView = {
   id: string
   render(key: string, chat: ChatDetail, context: ExtensionContext): ExtensionView | Promise<ExtensionView>
   onAction?(action: ExtensionAction, key: string, chat: ChatDetail, context: ExtensionContext): void | Promise<void>
+  waiting?(key: string, chat: ChatDetail, context: ExtensionContext): boolean
   searchText?(key: string, chat: ChatDetail, context: ExtensionContext): string | undefined
 }
 
@@ -981,7 +985,7 @@ export type ExtensionNoteView = {
 // and a second click finds nothing to answer. Without it the wait stays until the extension calls endWait.
 // confirm: asks first, as a button view's confirm does; the wait is answered only if the user confirms.
 // inbox: the button shows only on the wait's card in the Inbox, not in the bar above the chat's composer, for an answer
-// that's handy from afar but has a fuller place in the chat (Plan's Approve, beside Show plan). An inbox button that's
+// that's handy from afar and safe to give without opening the chat. An inbox button that's
 // also primary is the Inbox card's one primary; the bar's primary shows as a quiet (ghost) button beside it there.
 export type ExtensionWaitButton = {
   id: string

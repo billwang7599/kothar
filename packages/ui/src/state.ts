@@ -267,7 +267,8 @@ export type ExtensionUi = {
   stale?: true
 }
 
-export type PanelView = { view?: ExtensionView; error?: string; stale?: true }
+// waiting: a live card that waits for the user (ExtensionNoteView.waiting).
+export type PanelView = { view?: ExtensionView; error?: string; stale?: true; waiting?: true }
 
 export type Action =
   | CoreMessage
@@ -1097,9 +1098,9 @@ function reduceAll(state: State, action: Action): State {
       return { ...state, detailViews: { ...state.detailViews, [key]: { ...(view && { view }), ...(error && { error }) } } }
     }
     case 'extension.noteView': {
-      const { view, error } = action
+      const { view, error, waiting } = action
       const key = noteViewKey(action.chatId, action.extension, action.noteView, action.key)
-      return { ...state, detailViews: { ...state.detailViews, [key]: { ...(view && { view }), ...(error && { error }) } } }
+      return { ...state, detailViews: { ...state.detailViews, [key]: { ...(view && { view }), ...(error && { error }), ...(waiting && { waiting }) } } }
     }
     case 'context.file': {
       const withText = (items: ContextItem[]) => items.map((i) => (i.path === action.path ? { ...i, text: action.text } : i))

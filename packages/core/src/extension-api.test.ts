@@ -794,6 +794,7 @@ describe('the host', () => {
               { type: 'row', children: [{ type: 'button', label: 'Approve', action: { name: 'approve' } }] },
             ],
           }),
+          waiting: () => status === 'Waiting',
           onAction: (action) => {
             if (status === 'Broken') throw new Error('The chat is gone')
             if (action.name === 'approve') status = 'Approved'
@@ -804,6 +805,7 @@ describe('the host', () => {
     const id = t.create()
     t.host().note(id, 'Plan', { view: { id: 'plan', key: 'k' } })
     await t.handle({ type: 'extension.noteView.get', chatId: id, extension: 'test', noteView: 'plan', key: 'k' })
+    expect(t.replies.findLast((m) => m.type === 'extension.noteView')).toMatchObject({ waiting: true })
     const pushed = () => t.messages.filter((m) => m.type === 'extension.noteView' && m.chatId === id)
     const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
     // The click's answer is the card itself, sent without the window asking, even though the chat's extensions are
@@ -811,6 +813,7 @@ describe('the host', () => {
     await t.handle({ type: 'extension.noteView.action', chatId: id, extension: 'test', noteView: 'plan', key: 'k', action: { name: 'approve' } })
     await settle()
     expect(JSON.stringify(pushed().at(-1))).toContain('Approved')
+    expect(pushed().at(-1)).not.toHaveProperty('waiting')
     // A refresh from elsewhere (a step ticked by a tool) draws it again too.
     status = 'Step 1 done'
     const count = pushed().length

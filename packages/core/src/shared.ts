@@ -2143,7 +2143,8 @@ export type CoreMessage =
   | { type: 'toolFrame'; chatId: string; frame: string; page?: ToolFramePage; error?: string }
   // ask: the request needs the user's leave first (ToolFrameReply).
   | { type: 'toolFrame.reply'; requestId: string; result?: unknown; ask?: string; error?: string }
-  | { type: 'extension.noteView'; chatId: string; extension: string; noteView: string; key: string; view?: ExtensionView; error?: string }
+  // waiting: the card waits for the user (ExtensionNoteView.waiting), so it's drawn as an approval is.
+  | { type: 'extension.noteView'; chatId: string; extension: string; noteView: string; key: string; view?: ExtensionView; waiting?: true; error?: string }
   | { type: 'context.file'; path: string; text: string }
   // The answer to a context change that carried a requestId, to its sender only.
   // current: what the file says now, when a write was refused because it changed.

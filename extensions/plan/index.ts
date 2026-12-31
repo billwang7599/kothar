@@ -1035,6 +1035,10 @@ export function createPlanExtension(): Extension {
         // The user can't see the chat (gone): nothing to show.
       }
     },
+        waiting(key, chat, { host }) {
+          const plan = store(host, chat.id).read()
+          return plan?.createdAt === key && plan.status === 'proposed'
+        },
 
     noteViews: [
       {

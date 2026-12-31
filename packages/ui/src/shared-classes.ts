@@ -16,4 +16,6 @@ export const MONO_COUNT = 'shrink-0 font-mono text-xs tabular-nums'
 export const FAINT_TRUNCATE = 'min-w-0 shrink-[2] truncate text-faint'
 export const WRAP_ROW = 'flex min-w-0 flex-wrap items-center gap-8'
 export const FAINT_COUNT = 'shrink-0 text-xs text-faint tabular-nums'
+/** What waits for the user's yes: an amber edge on a faint amber fill (an approval, a question, an extension's waiting card). */
+export const WAITING_LOOK = 'border border-l-3 border-permission-border border-l-amber bg-permission-bg'
 export const FILL_COLUMN = 'relative flex min-h-0 flex-1 flex-col'

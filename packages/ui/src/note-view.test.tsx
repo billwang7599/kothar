@@ -6,6 +6,7 @@ import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import { ExtensionViewer as LateExtensionViewer } from './extension-viewer.tsx'
 import type { ClientMessage, NoteViewInfo } from '@kothar/core/shared'
 import { NoteView } from './chat/note-view.tsx'
+import { WAITING_LOOK } from './shared-classes.ts'
 import { foldSteps, noteViewKey, type Item, type PanelView } from './state.ts'
 
 // Extension panels load late (extension-viewer.tsx); these tests draw them with their code already in.
@@ -74,4 +75,19 @@ test('a live card stays in view when its turn’s steps fold', () => {
   ]
   const rows = foldSteps(items, false)
   expect(rows.some((r) => 'item' in r && r.item.kind === 'note')).toBe(true)
+})
+
+test('a card that waits for the user looks as an approval does, whichever extension draws it, and is plain once answered', () => {
+  const offered = [{ extension: 'deep-research', id: 'run' }]
+  const key = noteViewKey('c', 'deep-research', 'run', 'r1')
+  const card = () => container.querySelector<HTMLElement>('[data-note-view]')!
+  const drawn = { view: { type: 'text' as const, text: 'Start this?' } }
+  show([], offered, { [key]: { ...drawn, waiting: true } })
+  expect(card().className).toContain(WAITING_LOOK)
+  show([], offered, { [key]: drawn })
+  expect(card().className).not.toMatch(/amber|permission/)
+  expect(card().className).toContain('bg-elevated')
+  // A card whose extension can't draw it now asks nothing.
+  show([], [], { [key]: { ...drawn, waiting: true } })
+  expect(card().className).not.toMatch(/amber|permission/)
 })

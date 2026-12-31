@@ -250,14 +250,18 @@ describe('Plan', () => {
     expect(t.chatOf(id).waits ?? []).toEqual([])
   })
 
-  it('Approve on the Inbox card approves as the plan’s card does, and the wait goes', async () => {
+  it('the plan’s card waits for the user until it’s approved, so it’s drawn as an approval is', async () => {
     const t = await start()
     const id = t.create('Space')
     t.flip(id, true)
+    expect(await t.cardWaits(id)).toBe(true)
+    // A card for a plan that was replaced asks nothing.
+    expect(await t.cardWaits(id, 'an-older-plan')).toBe(false)
     t.send(id, 'Add dark mode', t.submit())
     await t.waiting(id)
     const before = t.sessions.length
-    t.answerBar(id, 'approve')
+    t.answer(id, 'approve')
+    expect(await t.cardWaits(id)).toBe(false)
     await until(() => t.sessions.length > before)
     await t.settled(id)
     expect(t.isOn(id)).toBe(false)

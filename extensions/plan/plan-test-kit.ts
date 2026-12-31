@@ -130,12 +130,14 @@ export async function start(options: { extensions?: Extension[]; steps?: FakeSte
     const notes = chatOf(id).entries.flatMap((e) => (e.type === 'extension.note' && e.view?.id === CARD ? [e.view.key] : []))
     return notes.at(-1)
   }
-  const card = async (id: string, key = cardKey(id)): Promise<ExtensionView | undefined> => {
+  const drawnCard = async (id: string, key = cardKey(id)) => {
     const before = replies.length
     await handle({ type: 'extension.noteView.get', chatId: id, extension: 'plan', noteView: CARD, key: key ?? '' } as ClientMessage)
     const found = replies.slice(before).findLast((m) => m.type === 'extension.noteView' && m.chatId === id)
-    return found?.type === 'extension.noteView' ? found.view : undefined
+    return found?.type === 'extension.noteView' ? found : undefined
   }
+  const card = async (id: string, key?: string): Promise<ExtensionView | undefined> => (await drawnCard(id, key))?.view
+  const cardWaits = async (id: string, key?: string) => (await drawnCard(id, key))?.waiting === true
   const cardAction = (id: string, action: { name: string; value?: unknown }, key = cardKey(id)) =>
     handle({ type: 'extension.noteView.action', chatId: id, extension: 'plan', noteView: CARD, key: key ?? '', action } as ClientMessage)
   const answer = (id: string, button: string) => cardAction(id, { name: button })
@@ -153,7 +155,7 @@ export async function start(options: { extensions?: Extension[]; steps?: FakeSte
   const stored = (id: string) => parsePlan(host!.chatStorage(id).read(PLAN_FILE))
   const submit = (input: Record<string, unknown> = PLAN): Agent => (chatId, h) => h.callTool(chatId, 'submit_plan', input)
   return {
-    core, garage, close, handle, create, chatOf, settled, waiting, send, flip, toggles, isOn, answer, answerBar, card, cardKey, cardAction,
+    core, garage, close, handle, create, chatOf, settled, waiting, send, flip, toggles, isOn, answer, answerBar, card, cardWaits, cardKey, cardAction,
     panel, panelAction, replies,
     resolved, stored, submit, sessions, extension, host: () => host!,
     // An agent for the next session the test doesn't send itself (an approval's continuation, a worker's turn).

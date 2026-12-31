@@ -1188,6 +1188,7 @@ const batch: Extension = {
 | `id` | Unique within the extension. |
 | `render(key, chat, context)` | Draws the card for that key, as a [view](#views). Called when it shows, and again whenever the chat's extensions draw ([`host.refresh(chatId)`](host.md#refresh)), so call `refresh` as your work moves on and the card follows live. Every card of the view in the open chat draws each time, so keep it quick. |
 | `onAction(action, key, chat, context)` | Optional. A button in the card was clicked; the card draws again after. |
+| `waiting(key, chat, context)` | Optional. Return `true` while the card waits for the user's answer, such as a plan to approve: it's drawn as an approval is, with an amber edge, and as a plain card once it returns `false`. Asked each time the card draws; it can't be async. |
 | `searchText(key, chat, context)` | Optional. The card's words, one block per line, so Search (⌘O) finds the card and jumps to it; `undefined` when there's nothing to find. Without it, Search passes the card over. Called for each of its cards on every search, so keep it quick; it can't be async. |
 
 - A card stays in view when its turn's steps fold, as a note's card does.

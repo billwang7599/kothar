@@ -14,6 +14,7 @@ import type { ClientMessage, NoteViewInfo } from '@kothar/core/shared'
 import { ExtensionViewer } from '../extension-viewer.tsx'
 import { SPRING, springCss } from '../motion-tokens.ts'
 import { PanelIcon, useExtensionIcon } from '../panel-icons.tsx'
+import { WAITING_LOOK } from '../shared-classes.ts'
 import { noteViewKey, type PanelView } from '../state.ts'
 import { watchCardInView } from './cards-in-view.ts'
 
@@ -32,7 +33,11 @@ type Props = {
 }
 
 // The column's full width and left edge, like the tool rows above it (DESIGN.md, Surfaces).
-const BOX = 'relative w-full min-w-0 rounded-lg border bg-elevated px-12 py-10 text-left shadow-raised'
+const BOX = 'relative w-full min-w-0 rounded-lg py-10 pr-12 text-left shadow-raised'
+const PLAIN = `${BOX} border bg-elevated pl-12`
+// While it waits for the user (ExtensionNoteView.waiting) it looks as an approval does. Its edge is 2 px wider, which
+// its padding gives back, so nothing in it moves when it's answered.
+const ASKING = `${BOX} ${WAITING_LOOK} pl-10`
 // How long a click waits for its answer before the card takes clicks again anyway (the core never answered).
 export const PENDING_MS = 8000
 // A size change this soon after a click is that click's answer, and folds; later ones (a step ticked) don't.
@@ -105,7 +110,9 @@ export function NoteView({ chatId, extension, view, text, offered, views, connec
   }, [])
   // Whether the card is on screen, for what repeats it below the transcript (Plan's bar) to step aside meanwhile.
   const watchInView = useCallback((card: HTMLDivElement | null) => watchCardInView(chatId, extension, id, key)(card), [chatId, extension, id, key])
-  const box = bare ? 'min-w-0 flex-1 text-left' : BOX
+  const shown = views?.[noteViewKey(chatId, extension, id, key)]
+  const asks = drawn && shown?.waiting === true
+  const box = bare ? 'min-w-0 flex-1 text-left' : asks ? ASKING : PLAIN
   if (!drawn) {
     return (
       <div ref={watchInView} className={`${box} text-sm text-muted`} data-note-view={`${extension}:${id}`}>
@@ -113,7 +120,6 @@ export function NoteView({ chatId, extension, view, text, offered, views, connec
       </div>
     )
   }
-  const shown = views?.[noteViewKey(chatId, extension, id, key)]
   // Waiting while no newer draw has come since the click; derived here, so the answer ends it in the same render.
   const waiting = pending !== null && pending.shown === shown
   const act = (action: ExtensionAction) => {
@@ -136,6 +142,7 @@ export function NoteView({ chatId, extension, view, text, offered, views, connec
       ref={watchInView}
       className={box}
       data-note-view={`${extension}:${id}`}
+      data-asks={asks || undefined}
       {...(waiting && { inert: true, 'aria-busy': true, 'data-pending': '' })}
     >
       {/* The extension's icon sits small in the top right corner, so the body starts at the card's left edge, as the

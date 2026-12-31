@@ -501,12 +501,13 @@ export function openPanels(deps: PanelDeps) {
       const { extension, view } = noteViewOf(chat, extensionId, viewId)
       remember(drawnCards, chat.info.id, cardId(extension, view.id, String(key)))
       let shown = withOwnIcons(extension, withControls(extension, chat, await view.render(String(key), detailOf(chat), contextOf(extension))))
+      const waiting = view.waiting?.(String(key), detailOf(chat), contextOf(extension)) === true
       if (failed) {
         const placed = withFormError(shown, failed, { buttons: true })
         if (placed.placed) shown = placed.view
         else extensionError(extension, failed.error)
       }
-      return { ...base, view: shown }
+      return { ...base, view: shown, ...(waiting && { waiting }) }
     } catch (error) {
       if (failed) extensionError(extensionFor(String(extensionId)), failed.error)
       return { ...base, error: messageOf(error) }

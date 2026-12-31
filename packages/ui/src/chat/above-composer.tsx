@@ -12,6 +12,7 @@ import type { SettingsPage } from '../settings.tsx'
 import { FORCE_STOP_HINT } from './composer.tsx'
 import { PermissionPrompt } from './permission.tsx'
 import { QuestionCard } from './question.tsx'
+import { WAITING_LOOK } from '../shared-classes.ts'
 import { Text } from '../text-row.tsx'
 import { CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
 
@@ -224,8 +225,8 @@ function AskingWaits({ chat, waits: shown, connected, send, inbox, onClosed }: A
       {shown.map((item) => {
         const { chat: of, wait } = item
         const buttons = wait.buttons.filter((b) => inbox || !b.inbox)
-        // One primary per card. On the Inbox card an Inbox-only button marked primary (Plan's Approve) is it, and the
-        // bar's own primary (Show plan) steps down to a ghost there; in the bar above the composer nothing changes.
+        // One primary per card. On the Inbox card an Inbox-only button marked primary is it, and the bar's own primary
+        // steps down to a ghost there; in the bar above the composer nothing changes.
         const inboxLeads = inbox && buttons.some((b) => b.inbox && b.primary)
         const primary = (b: (typeof buttons)[number]) => !!b.primary && (!inboxLeads || !!b.inbox)
         const lands = buttons.findIndex(primary)
@@ -233,7 +234,7 @@ function AskingWaits({ chat, waits: shown, connected, send, inbox, onClosed }: A
           <li
             key={`${of.id}-${wait.extension}`}
             {...{ [WAITING_CARD]: '' }}
-            className={`flex flex-wrap items-center gap-8 rounded-lg border border-l-3 border-permission-border border-l-amber bg-permission-bg px-14 py-10 shadow-raised ${inbox ? 'justify-end' : ''}`}
+            className={`flex flex-wrap items-center gap-8 rounded-lg ${WAITING_LOOK} px-14 py-10 shadow-raised ${inbox ? 'justify-end' : ''}`}
           >
             {/* In the Inbox the opened row above already says what waits ("Plan ready", or the subagent and its words),
                 and names the card's region for screen readers, so the card holds only its answers. */}
