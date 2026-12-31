@@ -98,7 +98,7 @@ leaving. It's made of the composer's own parts (`BOX`, `BOX_TEXT`, `BOX_ROW`, `S
   before it would need more room (two lines in a narrow column).
 - **With no AI that can run**, that line says "Connect an AI to start." with **Set up**, which opens Pick your AI, before
   anything is typed (one that's on is named: "Claude Code isn't signed in."). Send there, in a reply or on a starter opens
-  it too, the text kept. A chat with no engine on has the same words and button in its box's place (`needsAi`,
+  it too, the text kept. It takes the place of a "Sent to" that's only said aloud. A chat with no engine on has the same words and button in its box's place (`needsAi`,
   engine-state.tsx).
 - **It sends what the space's own box would send**, and a running space queues it. What only works in a chat stays in the
   box, saying so with **Open chat**: Kothar's own commands (`/model`), and pictures or files when one is pasted or dropped.

@@ -142,6 +142,18 @@ test('it names its space, in the picker and to a screen reader, and Enter sends 
   expect(opened).toEqual([])
 })
 
+test('with its AI gone after a send, the line says so where it only said "Sent" aloud', async () => {
+  const at = (words?: string) => show(<NeedsAiContext value={{ words, setUp: () => {} }}><InboxList {...props([home])} /></NeedsAiContext>)
+  at()
+  type('Hello')
+  key(box()!, 'Enter')
+  expect(note()).toBe('Sent to Home')
+  at(CONNECT_AI)
+  expect(note()).toBe(CONNECT_AI)
+  expect(bar().querySelector('[role="status"]')!.className).not.toContain('sr-only')
+  expect(button('Set up')).toBeDefined()
+})
+
 test('what it says goes once the user types, and Shift+Enter is only a new line', () => {
   render([home])
   type('One')

@@ -124,8 +124,10 @@ export function InboxCompose({ chats, loaded, connected, send, select, newSpace,
   const refuseFiles = () => say('Pictures and files go in the chat itself. Your text stays here.', space?.id)
   const { handlers } = useFilesOver(refuseFiles)
   const missing = gone && `${gone.name} is gone. Choose another space.`
-  const said: Omit<NonNullable<typeof note>, 'offers'> | undefined =
-    note?.offers === offers ? note : missing ? { words: missing } : ai.words && connected ? { words: ai.words, setUp: true } : undefined
+  // What the last send did, only said aloud, gives way to why the next can't go.
+  const now = note?.offers === offers ? note : undefined
+  const why: Omit<NonNullable<typeof note>, 'offers'> | undefined = missing ? { words: missing } : ai.words && connected ? { words: ai.words, setUp: true } : undefined
+  const said = now?.heard ? (why ?? now) : (now ?? why)
   const busy = (said && !said.heard) || !space || !name ? undefined : whileBusy(space, name, online)
   const line = useId()
   const box = (
