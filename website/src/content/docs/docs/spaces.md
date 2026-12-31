@@ -168,8 +168,8 @@ chat you were in.
   goes to: the Home chat, until you pick another, and again once you've sent. **New space…**, at the end of that list,
   makes one and keeps what you typed.
 - Your message goes to that space's own chat, as if you had typed it there, with that space's AI, model and permissions.
-  If the space is busy, a line under the box says so before you send: the message waits its turn, or joins what the
-  space is doing.
+  If the space is busy or waiting, a line under the box says so before you send, and what your message will do: wait its
+  turn, join what the space is doing, or go in once you've answered the space's approval or question.
 - Once sent, it shows under **Replies** as **Working…**, and that row becomes the answer. If you ask one space twice, its
   row shows the latest.
 - What you haven't sent is kept, apart from what you were typing in that space's chat. If the space is archived or deleted

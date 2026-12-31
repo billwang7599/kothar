@@ -10,13 +10,14 @@ import { Button, Select } from './controls.tsx'
 import { draftOf, saveDraft, saveDraftSoon, useDraftOffers } from './drafts.ts'
 import { EngineBlockContext } from './engine-state.tsx'
 import { useFilesOver } from './file-drop.ts'
+import { goesNow, whileBusy } from './inbox-busy.ts'
 import { answerTo, entersSend } from './inbox-reply.tsx'
 import { defaultSpace, inboxSendId, setInboxTo, useInboxTo } from './inbox-to.ts'
 import { asked } from './inbox-asked.ts'
 import { INBOX_TARGET } from './inbox.ts'
 import { typesByTouch } from './layout.ts'
 import { spaceOrder } from './nav.ts'
-import { isOnline } from './online.ts'
+import { useOnline } from './online.ts'
 import { useSteady } from './quiet.ts'
 import { folderName, type ChatView } from './state.ts'
 
@@ -57,13 +58,6 @@ type Props = InboxComposeProps & {
   children: (box: ReactNode) => ReactNode
 }
 
-/** What sending to a space that's at work does, said before the user sends. */
-function whileBusy(space: ChatView, name: string) {
-  const outcome = replyOutcome(space)
-  if (outcome === 'Queued') return `${name} is busy. This waits its turn.`
-  return outcome === 'Steered' ? `${name} is working. This joins what it’s doing.` : undefined
-}
-
 /**
  * The message box over the Inbox's rows (PATTERNS.md → The Inbox's message box). One line under it says what a send did,
  * why it can't, or that the space is busy. Its room is always there, so nothing moves.
@@ -82,6 +76,7 @@ export function InboxCompose({ chats, loaded, groups, connected, send, select, n
   const quiet = () => note && setNote(undefined)
   const block = useContext(EngineBlockContext)(space?.run?.engine ?? space?.engine)
   const { skills } = useSlashSkills()
+  const online = useOnline()
 
   /** Why the text can't go to the space from here, said under the box. */
   const cannot = (target: ChatView, text: string) => {
@@ -100,9 +95,8 @@ export function InboxCompose({ chats, loaded, groups, connected, send, select, n
     if (none) newSpace()
     else if (!space) focusIn('[role="combobox"]')
     if (!space || cannot(space, text)) return false
-    const online = isOnline()
     const id = inboxSendId()
-    const words = online ? `${replyOutcome(space) === 'Queued' ? 'Queued in' : 'Sent to'} ${name}` : `Goes to ${name} when you’re back online`
+    const words = online ? `${replyOutcome(space) === 'Queued' && !goesNow(space) ? 'Queued in' : 'Sent to'} ${name}` : `Goes to ${name} when you’re back online`
     // Before it goes: an answer can't come first.
     asked(space, id, text)
     send({ ...answerTo(space, text), id })
@@ -115,7 +109,7 @@ export function InboxCompose({ chats, loaded, groups, connected, send, select, n
   const { handlers } = useFilesOver(refuseFiles)
   const missing = gone && `${gone.name} is ${chats.some((c) => c.id === gone.id) ? 'archived' : 'gone'}. Choose another space.`
   const said = note?.offers === offers ? note : missing ? { words: missing, chatId: undefined, heard: false } : undefined
-  const busy = (said && !said.heard) || !space || !name ? undefined : whileBusy(space, name)
+  const busy = (said && !said.heard) || !space || !name ? undefined : whileBusy(space, name, online)
   const line = useId()
   const box = (
     <div data-composer="inbox" className="mx-auto w-full max-w-column shrink-0" data-inbox-compose>

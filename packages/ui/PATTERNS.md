@@ -89,9 +89,12 @@ leaving. It's made of the composer's own parts (`BOX`, `BOX_TEXT`, `BOX_ROW`, `S
   goes. If it's archived or deleted meanwhile, the picker reads "Choose
   a space", a line says why, and nothing can be sent until the user picks (Enter goes to the picker).
 - **One line under it, in room that's always there**, so nothing moves: why a message can't go (with **Open chat** when
-  it's the chat that can), or, offline, that it goes later, until the next letter; otherwise, while the space is at
-  work, what sending does: "Storefront is busy. This waits its turn.", or "Storefront is working. This joins what it's
-  doing." for one that takes a message mid-turn. It's cut before it would need more room (two lines in a narrow column).
+  it's the chat that can), or, offline, that it goes later, until the next letter; otherwise, while the space
+  isn't idle, what it's doing and what sending does then (`whileBusy`, inbox-busy.ts): "Storefront is busy. This waits its
+  turn.", or "Storefront is working. This joins what it's doing." for one that takes a message mid-turn. Stopped at an
+  approval or a question it isn't working: "Storefront is waiting on you below. This joins in once you answer." What a
+  message ends, it says so: a plan takes it as the answer, and a pause for a usage limit ends. It's cut
+  before it would need more room (two lines in a narrow column).
 - **It sends what the space's own box would send**, and a running space queues it. What only works in a chat stays in the
   box, saying so with **Open chat**: Kothar's own commands (`/model`), and pictures or files when one is pasted or dropped.
 - **It stays as it is while a reply's box is open** under it: each names its space, and folding this one would shift the

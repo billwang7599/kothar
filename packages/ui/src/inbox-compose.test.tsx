@@ -349,6 +349,40 @@ test('a busy space says what sending does, before it’s sent; an idle one says 
   expect(line()).toBe('Home is working. This joins what it’s doing.')
 })
 
+test('a space that waits says on what, and what a message does then', () => {
+  const line = () => document.getElementById(box()!.getAttribute('aria-describedby')!)!.textContent
+  const says = (over: Partial<ChatView>) => {
+    render([{ ...home, status: 'waiting', ...over }])
+    return line()
+  }
+  const { items } = asks('x')
+  const question = [{ kind: 'question' as const, requestId: 'q', questions: [{ question: 'Which?', header: 'Which', options: [{ label: 'One' }, { label: 'Two' }], multiSelect: false }], outcome: 'pending' as const }] as unknown as ChatView['items']
+  const wait = (extension: string, goesOn = false) => ({ waits: [{ extension, text: 'Waiting', buttons: [], ...(goesOn && { goesOn: true as const }) }] })
+  // With the turn, once the card is answered; the engine that takes nothing mid-turn has it after.
+  expect(says({ items, steers: true })).toBe('Home is waiting on you below. This joins in once you answer.')
+  expect(says({ items: question, steers: true })).toBe('Home is waiting on you below. This joins in once you answer.')
+  expect(says({ items })).toBe('Home is waiting on you below. This goes after that.')
+  // These a message ends.
+  expect(says(wait('plan'))).toBe('Home is waiting on you below. This goes as your answer.')
+  expect(says(wait('reconnect', true))).toBe('Home is paused. This goes now and ends the pause.')
+  expect(says(wait('reconnect'))).toBe('Home is waiting for the connection. This goes now instead.')
+  expect(says({ ...wait('reconnect'), items: [{ kind: 'error', text: 'Overloaded', errorKind: 'overloaded' }] as ChatView['items'] })).toBe('Home is waiting for its AI’s service. This goes now instead.')
+  expect(says({ status: 'stopping', steers: true })).toBe('Home is stopping. This goes once it’s stopped.')
+  // Its subagents at work, it's free itself: a message starts at once.
+  render([home, space('Helper', { parentId: 'main', worker: true, status: 'running' })])
+  expect(line()).toBe('')
+  onLine = false
+  act(() => void window.dispatchEvent(new Event('offline')))
+  expect(says({ items, steers: true })).toBe('You’re offline. This goes to Home when you’re back.')
+})
+
+test('a message that ends a pause is said to be sent, not queued', () => {
+  render([{ ...home, status: 'waiting', waits: [{ extension: 'reconnect', text: 'Paused', buttons: [], goesOn: true }] }])
+  type('Go on')
+  key(box()!, 'Enter')
+  expect(note()).toBe('Sent to Home')
+})
+
 test('a lone reply opens by itself, but one that comes in while the user writes stays closed; an approval still opens', () => {
   const row = () => document.querySelector('[data-inbox-row]')!
   render([replied('Website')])
