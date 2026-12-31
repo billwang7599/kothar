@@ -118,8 +118,8 @@ test('the line says what the spaces do, with the right plurals', () => {
   expect(sphereLine(spaces('needs', 'needs', 'reply'))).toBe('2 need you, 1 reply')
   expect(sphereLine(spaces('running'))).toBe('1 running')
   expect(sphereLine([])).toBe('No spaces yet')
-  expect(sphereLine(spaces('idle'))).toBe('All quiet in your space')
-  expect(sphereLine(spaces('idle', 'idle'))).toBe('All quiet in your 2 spaces')
+  expect(sphereLine(spaces('idle'))).toBe('Nothing needs you.')
+  expect(sphereLine(spaces('idle', 'idle'))).toBe('Nothing needs you.')
 })
 
 test("a space's place comes from its id, and stays as others come and go", () => {

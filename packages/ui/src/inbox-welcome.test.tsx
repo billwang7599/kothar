@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 // What Home says while General is unused: what to ask it, starters sent on a click, and the community extensions there are.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
@@ -54,7 +56,7 @@ const render = (chats: ChatView[], over: Partial<ComponentProps<typeof InboxList
       <LazyMotion features={domAnimation} strict>
         <MotionConfig transition={{ duration: 0 }} reducedMotion="always">
           <Tooltip.Provider delayDuration={0}>
-            {signedOut ? <EngineBlockContext value={() => ({ name: 'Claude Code', state: 'signed-out' }) as never}>{list}</EngineBlockContext> : list}
+            {signedOut ? <EngineBlockContext value={() => ({ name: 'Claude Code', state: 'signedOut' })}>{list}</EngineBlockContext> : list}
           </Tooltip.Provider>
         </MotionConfig>
       </LazyMotion>,
@@ -63,11 +65,14 @@ const render = (chats: ChatView[], over: Partial<ComponentProps<typeof InboxList
 }
 const welcome = () => host.querySelector<HTMLElement>('[data-inbox-welcome]')
 const starters = () => [...host.querySelectorAll<HTMLButtonElement>('[data-starter]')]
+const line = () => host.querySelector('[data-inbox-line-of-spaces]')!.textContent
+const picker = () => host.querySelector('[data-inbox-compose] [role="combobox"]')
 const box = () => host.querySelector('textarea')!
 
-test('a fresh General gets one line and three questions, instead of the empty line; showing them sends nothing', () => {
+test('a new user gets one line over the box and three questions under it; showing them sends nothing', () => {
   render([general()])
-  expect(welcome()!.querySelector('p')!.textContent).toBe('Ask General anything.')
+  expect(line()).toBe('What do you want to get done?')
+  expect(welcome()!.querySelector('p')).toBeNull()
   expect(starters().map((b) => b.textContent)).toEqual(['How do I use Kothar?', 'What are spaces?', 'Plan my week'])
   expect(host.textContent).not.toContain(NOTHING_WAITS)
   expect(sent).toEqual([])
@@ -83,22 +88,39 @@ test('a question clicked goes to General whatever the box is set to, leaves the 
   expect(document.activeElement).toBe(box())
 })
 
-test('it goes once General has a message, and stays away for one that’s archived or gone', () => {
+test('it goes with the first message in any space, for one line that says nothing waits, and stays away with General archived or gone', () => {
   for (const chats of [
     [general({ items: [{ kind: 'user', text: 'Hi' } as never] })],
     [general({ status: 'running' })],
     [general({ queue: [{ text: 'Hi' } as never] })],
+    [general(), { ...blog, doneAt: '2026-01-02T00:00:00.000Z', readAt: '2026-01-02T00:00:01.000Z' }],
     [general({ archived: true }), blog],
     [blog],
   ]) {
     render(chats)
     expect(welcome()).toBeNull()
   }
+  // The one line: nothing under the box says it again.
+  expect(host.textContent!.match(/Nothing needs you/g)).toHaveLength(1)
 })
 
-test('it takes the name General was given', () => {
-  render([general({ name: 'Desk' })])
-  expect(welcome()!.textContent).toMatch(/^Ask Desk anything\./)
+test('with one space there’s nothing to pick, so no picker; it’s there from the second on, and when the one written to is gone', () => {
+  render([general()])
+  expect(picker()).toBeNull()
+  expect(box().placeholder).toBe('Message General')
+  render([general(), blog])
+  expect(picker()!.textContent).toBe('General')
+  act(() => setInboxTo({ id: 'gone', name: 'Gone' }))
+  render([general()])
+  expect(picker()!.textContent).toBe('Choose a space')
+})
+
+// jsdom lays nothing out, so this reads the rule. Folded to one line as the cursor left it, the box moved Set up away from
+// under the finger, and it was never pressed.
+test('by touch the box never folds to one line, with a picker in it or without', () => {
+  render([general()])
+  expect(document.querySelector('[data-inbox-compose]')!.getAttribute('data-composer')).toBe('inbox')
+  expect(readFileSync(join(import.meta.dirname, 'touch.css'), 'utf8')).toMatch(/At rest the box is one line[^{]*\[data-composer\]:not\(\s*\[data-composer='inbox'\],/)
 })
 
 test('the questions wait while Kothar isn’t connected, and with the engine signed out a click says why', () => {

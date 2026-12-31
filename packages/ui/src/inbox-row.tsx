@@ -41,7 +41,9 @@ export function InboxRowFrame({ id, space, head, line, end, open, toggle, still,
     const list = row.current?.closest('[data-inbox]')
     const opened = list?.querySelector('[data-inbox-row][aria-expanded="true"]')?.closest('li')
     // `nearest` leaves a row that sticks out at both ends where it is, its name out of view.
-    if (list && opened) opened.scrollIntoView?.({ block: opened.offsetHeight > list.clientHeight ? 'start' : 'nearest' })
+    // The message box pinned over the rows (inbox.css) takes some of the view.
+    const room = list && opened ? list.clientHeight - (parseFloat(getComputedStyle(opened).scrollMarginTop) || 0) : 0
+    if (opened) opened.scrollIntoView?.({ block: opened.offsetHeight > room ? 'start' : 'nearest' })
   }
   // Motion says so before it draws the step.
   const drawn = still ? undefined : () => frame.postRender(follow)

@@ -109,8 +109,8 @@ How Kothar talks, in buttons, hints, errors and agent reports.
 | **Memory** | Every chat remembers its whole conversation: recent messages in full, older ones as short summaries, each covering more the older it is. The Memory view draws this as nested cells | Show summaries in plain words; ids and token counts quiet, on the right |
 | **Actions ⌘K** | One searchable list of a view's secondary actions, behind a visible "Actions ⌘K" button | [PATTERNS.md → Actions](PATTERNS.md#actions) |
 | **A chat's Actions** | ⌘K in the open chat: the same list, hanging 8 px under the chat's name in the header, with the space's row entries and the chat's own; Rename in place in the header | [PATTERNS.md → Actions](PATTERNS.md#actions) |
-| **Home's rows** | One short row per card or unseen reply (who or what, a line cut between words, the time), opening in place to the card, or to the answer and a reply box. Cards first; only they are counted | [PATTERNS.md → Sort, filter and search](PATTERNS.md#sort-filter-and-search) |
-| **Home's message box** | The chat's box over the rows, with **To** and a space picker at its start: it only carries words to the space it names. One line of room under it, always kept, says when that space is busy | [PATTERNS.md → Home's message box](PATTERNS.md#homes-message-box) |
+| **Home's rows** | One short row per card or unseen reply (its space, one line of what it asks, the time), opening in place to the card, or to the answer and a reply box. Cards first; only they are counted | [PATTERNS.md → Sort, filter and search](PATTERNS.md#sort-filter-and-search) |
+| **Home's message box** | The chat's box over the rows, with **To** and a space picker at its start once there's a second space: it only carries words to the space it names, and is the box to reply in when that space's answer is open. One line of room under it, always kept, says when that space is busy | [PATTERNS.md → Home's message box](PATTERNS.md#homes-message-box) |
 | **Toggle rows** | Clicking a row opens its options; **only the switch toggles** | [PATTERNS.md → Toggle rows](PATTERNS.md#toggle-rows) |
 | **Parts of Kothar in Settings** | A core piece with something to set (Plan, Memory, Skills, MCP servers, Browser) has a Settings page of its own; the rest (Reconnect…) are sections of Agents. Processes has no Settings page: it is always on and has nothing to set. Each installed community extension is a row of its own under Installed in Settings' list (icon or letter tile, name, an update dot), opening its page, under a first Marketplace row (its switch and Browse… at the top of its page) | [PATTERNS.md → Parts of Kothar in Settings](PATTERNS.md#parts-of-kothar-in-settings-core-pieces), [Sort, filter and search](PATTERNS.md#sort-filter-and-search) |
 | **Approvals and plans** | A card with an amber edge on a faint amber panel when an agent needs a yes; plans show inline with Approve below | Amber only while it waits; one primary button |
@@ -812,8 +812,7 @@ show up, then at most the one action or starters. It rises 4 px once as it shows
 A popup holding only an empty state is a small sheet sized to it (`PopupFrame`'s `compact`: 440 px wide, high in the
 window like Spotlight, no resize corner or maximise), and takes its usual size once something arrives. Today: an
 extension's popup whose view is only an `empty` (Memory with nothing summarized). In the main area (the window with no
-space open) it sits in the middle instead. Home has none: its message box is what to do there, with one muted line
-under it. Layout rules are in [PATTERNS.md → Empty states](PATTERNS.md#empty-states).
+space open) it sits in the middle instead. Home has none: its message box is what to do there, under one muted line. Layout rules are in [PATTERNS.md → Empty states](PATTERNS.md#empty-states).
 
 **Empty chats are calmer still.** A chat with no messages already has its
 message box, the thing to do, so its empty state has no glyph tile and only what the box can't say. It's an invitation ("What should we
@@ -821,8 +820,9 @@ work on in Garden planner?", `text-body` semibold), one quieter `text-sm` line o
 code face), and one key, the palette's (`PaletteHint`; none on a touch screen), since ⌘P reaches every other. No
 "Drop files" line (dragging shows its own overlay) and no Add a folder button: the header's folder button
 is the one way, and the line points at it. Starters are on Home
-instead, under its message box until General has a message (`InboxWelcome`, inbox-welcome.tsx): one muted `text-sm` line
-("Ask General anything."), a few questions, and for a new user one faint line of community extensions to try. They use
+instead, until the first message in any space (`InboxWelcome`, inbox-welcome.tsx): "What do you want to get done?"
+(`text-body` semibold) over its message box, in the place of the sphere's line, and under it a few questions, and one faint
+line of community extensions to try. They use
 `CHIP` (starters.tsx), a quiet pill: hairline border, `--muted` text, no lift or shadow, so a suggestion never reads louder than the box; hover
 brings the text to `--text` with the accent edge, pressed settles a shade darker.
 
@@ -1215,7 +1215,7 @@ install it sent is still followed), so the notice is never shown twice; it's bac
 
 ## Suggesting community extensions
 
-Home's first welcome (while General is unused) names the idea once for a new user, quietly (`SuggestedLine` in
+Home's first welcome (until the first message) names the idea once for a new user, quietly (`SuggestedLine` in
 `chat/suggested-extensions.tsx`): one faint `text-sm` line under the starters, "Community extensions to try: Git ·
 Notes · Research", from a list that ships with Kothar (`SUGGESTED_EXTENSIONS`). Each name is a `--muted` text button
 (its one-line description in a tooltip) that opens the Marketplace on its entry, where Install asks once and turns it

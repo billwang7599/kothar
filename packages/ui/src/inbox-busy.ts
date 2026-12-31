@@ -26,7 +26,7 @@ export function whileBusy(space: ChatView, name: string, online: boolean): strin
     case 'connection':
       return `${name} is waiting for the connection. This goes now instead.`
     case 'service':
-      return `${name} is waiting for its AI’s service. This goes now instead.`
+      return `${name}’s AI is having trouble. This goes now instead.`
   }
   return joins ? `${name} is working. This joins what it’s doing.` : `${name} is busy. This waits its turn.`
 }

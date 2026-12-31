@@ -360,7 +360,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   // the box stays typeable and keeps the draft, but it looks unready, says why, and Send waits. Enter says why too,
   // rather than letting the core fail with something unrelated.
   const block = useContext(EngineBlockContext)(chat.run?.engine ?? chat.engine)
-  const blocked = block && !busy && !archived && connected && canChange ? blockedWords(block) : undefined
+  const blocked = block && block.state !== 'off' && !busy && !archived && connected && canChange ? blockedWords(block) : undefined
   const sendable = canSend && !blocked
   // One in a mode the running turn isn't in (Plan first) waits for a turn of its own (the core's turn-queue.ts takesIn).
   const startsOwn = !props.togglesStale && props.toggles?.some((t) => t.on && !chat.turnModes?.includes(`${t.extension}\n${t.id}`))

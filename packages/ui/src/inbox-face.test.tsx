@@ -135,7 +135,7 @@ test('large with nothing waiting, small above the list, and the same ball in bot
   await openWith([runs('a')])
   const before = ball()
   expect(face()!.dataset.inboxFace).toBe('large')
-  expect(view().textContent).toContain('Nothing needs you.')
+  expect(view().querySelector('[data-inbox-rows]')).toBeNull()
   render([finished('a')])
   expect(face()!.dataset.inboxFace).toBe('small')
   expect(ball()).toBe(before)

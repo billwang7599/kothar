@@ -393,7 +393,7 @@ export function useCore(dispatch: (action: Action) => void) {
         }
         if (stopped) return
         // One answered already isn't heard of twice: it was sent again before its first answer was known.
-        if (message.type === 'chat.accepted') return outbox.drop(message.id)
+        if (message.type === 'chat.accepted' && !outbox.drop(message.id)) return
         if (message.type === 'chat.refused' && message.id && !outbox.drop(message.id)) return
         if (message.type === 'chat.added') there.add(message.chat.id)
         if (message.type === 'chat.removed') there.delete(message.chatId)

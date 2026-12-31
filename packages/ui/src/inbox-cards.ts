@@ -62,24 +62,29 @@ export const waitedFor = (since: number, now: number): string => `waiting ${span
  */
 export const openTarget = (entry: InboxEntry) => (entry.kind !== 'question' && entry.chat.worker ? entry.space : entry.chat)
 
-/** The one line a card folds to once it's answered, by how it was answered. */
-export function answeredWords(entry: InboxEntry, chats: ChatView[]): string {
-  if (entry.kind === 'wait') return 'Answered'
+const OUTCOMES = { allowed: 'Approved', denied: 'Denied', answered: 'Answered', skipped: 'Skipped', cancelled: 'Cancelled' }
+
+/**
+ * The one line a card folds to once it's gone, only by an outcome that's known: nothing says it was approved or answered
+ * when it may not have been, and with nothing to say it just goes. Its turn stopping or over, one still pending can't be
+ * answered any more: cancelled, though the core only says so a moment later. pressed: the user answered the wait here, as
+ * a wait leaves no outcome.
+ */
+export function answeredWords(entry: InboxEntry, chats: ChatView[], pressed = false): string | undefined {
   const chat = chats.find((c) => c.id === entry.chat.id)
-  if (entry.kind === 'question') {
-    const outcome = chat?.items.findLast((i): i is QuestionItem => i.kind === 'question' && i.requestId === entry.question.requestId)?.outcome
-    return outcome === 'skipped' ? 'Skipped' : outcome === 'cancelled' ? 'Cancelled' : 'Answered'
-  }
+  const over = chat?.status === 'stopping' || chat?.status === 'idle'
+  const said = (outcome?: keyof typeof OUTCOMES | 'pending') => (outcome === 'pending' ? (over ? OUTCOMES.cancelled : undefined) : outcome && OUTCOMES[outcome])
+  if (entry.kind === 'wait') return pressed && chat?.status !== 'stopping' && !chat?.lastTurn?.stopped ? OUTCOMES.answered : undefined
+  if (entry.kind === 'question')
+    return said(chat?.items.findLast((i): i is QuestionItem => i.kind === 'question' && i.requestId === entry.question.requestId)?.outcome)
   const id = entry.permission.requestId
-  const outcome = chat?.items
+  const asked = chat?.items
     .flatMap((i) => (i.kind === 'permission' ? [i] : i.kind === 'tool' && i.permission ? [i.permission] : []))
-    .findLast((p) => p.requestId === id)?.outcome
-  return outcome === 'denied' ? 'Denied' : outcome === 'cancelled' ? 'Cancelled' : 'Approved'
+    .findLast((p) => p.requestId === id)
+  return said(asked?.outcome)
 }
 
 export const NOTHING_WAITS = 'Nothing needs you.'
-/** What fills the Inbox, under its empty line. */
-export const INBOX_FILLS = 'Approvals, questions and replies from your spaces land here.'
 
 /**
  * Each space as its dot on the sphere shows it, from the very cards and replies the Inbox lists, so dots, rows and
@@ -96,7 +101,7 @@ export function sphereSpaces(chats: ChatView[], entries: InboxEntry[], replies: 
     .map(({ id, name }) => ({ id, name, state: stateOf(id) }))
 }
 
-/** What the sphere shows, as one line of text: "2 running, 1 needs you, 3 replies". */
+/** What the sphere shows, as one line of text: "2 running, 1 needs you, 3 replies", or that nothing does. */
 export function sphereLine(spaces: readonly Pick<SphereSpace, 'state'>[]): string {
   const count = (state: SphereState) => spaces.filter((s) => s.state === state).length
   const [running, needs, replies] = [count('running'), count('needs'), count('reply')]
@@ -106,6 +111,5 @@ export function sphereLine(spaces: readonly Pick<SphereSpace, 'state'>[]): strin
     replies && `${replies} ${replies === 1 ? 'reply' : 'replies'}`,
   ].filter(Boolean)
   if (parts.length) return parts.join(', ')
-  if (!spaces.length) return 'No spaces yet'
-  return spaces.length === 1 ? 'All quiet in your space' : `All quiet in your ${spaces.length} spaces`
+  return spaces.length ? NOTHING_WAITS : 'No spaces yet'
 }

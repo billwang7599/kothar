@@ -15,11 +15,11 @@ Everything Kothar keeps is plain files in its main folder, `~/Library/Applicatio
 Kothar opens on **Home** (⌘1, or ⌘⇧I to go there and back), the first row in the sidebar: one place to ask, catch up and
 answer.
 
-- The message box at the top starts something in any space: **To** picks the space (or **New space…**), and your message
-  goes to that space's own chat. It starts on **General** each time. It's for text; for files or commands, open the chat.
+- The message box at the top starts something in any space: with more than one, **To** picks the space (or **New
+  space…**), and your message goes to that space's own chat. It starts on **General** each time. It's for text; for files or commands, open the chat.
 - Under it is every card waiting for you, from every space and subagent, then **Replies**: the spaces working on what you
   asked there, and those that finished something you haven't seen. Open one to read the start of the answer and reply
-  from there.
+  from there; an answer from the space the message box is on is replied to in that box.
 - The ball at the top has a dot for each space (glowing: working; ringed: a new reply; amber: needs you); click one to go
   to it.
 

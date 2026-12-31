@@ -64,7 +64,7 @@ It has what a chat has and nothing of a popup:
   sidebar and no toggle for one: those are a chat's.
 - **The chat's column width**, in one scroller of the main area's height. The sphere and its line come first, then the
   message box, then the rows; all of it scrolls. With nothing waiting, the sphere is large and the box sits about the
-  middle, one muted line under it.
+  middle, and the line over it says "Nothing needs you."; nothing under it says so again.
 - **One current row in the sidebar.** While it shows, its row is the open one (`aria-current="page"`, the open row's look)
   and no space's is.
 - **The chat behind it isn't in view.** What asks "is the user looking at this chat?" goes by `viewed` in main.tsx (unread,
@@ -81,7 +81,8 @@ It has what a chat has and nothing of a popup:
 `InboxCompose` (inbox-compose.tsx) sits over the rows, under the sphere's line, to start something in any space without
 leaving. It's made of the composer's own parts (`BOX`, `BOX_TEXT`, `BOX_ROW`, `SendOrStop`) and the chip `Select`.
 
-- **It always names its space:** "To", then the picker, and "Message Storefront" as placeholder and label. It never shrinks
+- **It always names its space:** "Message Storefront" as placeholder and label, and "To", then the picker, from the second
+  space on: with one there's nothing to pick. It never shrinks
   to one line as a chat's does by touch. The picker has the spaces in the sidebar's order, then **New space…**; two
   of one name add their folder, or the day they were made. No subagents, nothing archived.
 - **The space doesn't change by itself.** The box starts on General (`defaultSpace`: by its id, else the first space
@@ -95,15 +96,27 @@ leaving. It's made of the composer's own parts (`BOX`, `BOX_TEXT`, `BOX_ROW`, `S
   approval or a question it isn't working: "Storefront is waiting on you below. This joins in once you answer." What a
   message ends, it says so: a plan takes it as the answer, and a pause for a usage limit ends. It's cut
   before it would need more room (two lines in a narrow column).
+- **With no AI that can run**, that line says "Connect an AI to start." with **Set up**, which opens Pick your AI, before
+  anything is typed (one that's on is named: "Claude Code isn't signed in."). Send there, in a reply or on a starter opens
+  it too, the text kept. A chat with no engine on has the same words and button in its box's place (`needsAi`,
+  engine-state.tsx).
 - **It sends what the space's own box would send**, and a running space queues it. What only works in a chat stays in the
   box, saying so with **Open chat**: Kothar's own commands (`/model`), and pictures or files when one is pasted or dropped.
-- **It stays as it is while a reply's box is open** under it: each names its space, and folding this one would shift the
-  rows.
+  A [reply's box](#sort-filter-and-search) refuses what this one does, by the same check (`useCannotSend`, inbox-send.ts):
+  those commands (`/plan` sent as text would let the agent edit), an engine that's off, gone or signed out, and no
+  connection to Kothar. Its row stays open with the words in it, and one muted line under them says why.
+- **It replies too:** while the answer open under it is from the space it's on, it reads "Reply to General" and that row
+  has no box of its own, only **Open chat** and **Done** (`answers`). It then stays pinned to Home's top as the answer
+  scrolls. What's sent turns the row into "Working…". The row keeps its own box while that holds words or the cursor, so
+  nothing typed is ever hidden. Over another space's answer it stays as it is: each box names its space.
 - **Nothing opens or moves under someone writing.** While the box holds words, a reply that comes in stays a closed row,
   and the sphere keeps its size. Nor over what someone reads: a reply opens by itself only while no row is open, neither the
   keys nor the pointer are on another row, and the rows aren't scrolled (`readsElsewhere`, inbox-place.ts). A row that
   comes in over the open one moves the scroll by its height, so the open one stays where it is (`HeldPlace`); with unsent
   words in the box, the box is what stays.
+- **What needs the user opens over an answer:** the one card that comes to need them opens by itself, its command and
+  **Approve** in view, and an answer that had opened by itself folds for it. Not one the user opened, has words for, or
+  has the keys or pointer on, nor once scrolled: then the card is a row over it. It never takes focus.
 - **Focus:** at launch, and once setup is done, the box: they can just type. Opened later, Home's first row, so what
   needs the user comes first; with no rows, the box. Never the box by touch: no keyboard comes up unasked. ↑ from the
   first row goes to the box, ↓ from the end of its text goes back, and so does Esc.
@@ -351,11 +364,13 @@ the way in stays visible and shows its keys.
   one, at most about 40 characters before the match so the match shows even at 420 px; the cut is marked "…" (one
   character, never "..."). Blocks a message keeps apart (a heading and its paragraph, list items, table rows) are
   joined with " · ", so "What changed" doesn't run into "I read". The end is cut by CSS with its own ellipsis.
-- **Home's groups** are headed by the space's name as the user wrote it (`text-sm` 600, sans), not a `label-k` kicker.
-- **Home's rows** (`InboxRow`, inbox-list.tsx): each card is one short row, a disclosure button: `Chevron`, who or what
-  in 600 (a subagent's name, else **Approval**, **Question** or the wait's own words), one muted line cut between words
-  (`line-clamp-1`, never `truncate`, which cuts inside a word), and the wait in `text-faint` at the end ("now", "4m").
-  The line never repeats the space, which heads the group. Enter or a click opens the row to the card itself (the
+- **Home's groups** are **Needs you**, **Replies** and **Extensions**, each under a muted `text-sm` 600 heading that's
+  there whenever its rows are, so nothing moves under the pointer as another group comes or goes.
+- **Home's rows** (`InboxRow`, inbox-list.tsx): one row per card, a disclosure button: `Chevron`, the space's name in 600,
+  one muted line of what it asks, and the wait in `text-faint` at the end ("now", "4m"). The line says it in plain words
+  (`rowLine`): "Approve: run npm run deploy", "Asks: Which style should the list use?", "Plan ready: Tidy the shed"; from
+  a subagent, its name first ("Check soil · Approve: …"). It never repeats the space, and is cut with `Text`'s preview, at
+  the row's end. A space with several cards has a row for each, together. Enter or a click opens the row to the card itself (the
   agent's last line, the card, a ghost **Open chat**), one row at a time, folding open with `MOTION.collapse`; a lone
   card shows open, and stays so when others join it. ↑↓ (Home, End) move focus between rows across groups, and the first
   row has focus when the user opens Home (`focusInbox`; at launch its message box has it). Inside an open card the keys
@@ -367,11 +382,11 @@ the way in stays visible and shows its keys.
   waiting, or one the user stopped; a turn that failed says "Didn't finish" and why. The row is the space's name, the
   start of the answer in plain words and when it finished. It opens to what was asked, the start of the answer as
   Markdown and a box named for the space ("Reply to Storefront"), with ghost **Open chat** and **Done** and primary
-  **Send**. While there are both cards and replies, a muted **Needs you** heads the cards. Sending, Done and Open chat
+  **Send**; from the space Home's own [message box](#homes-message-box) is on, that's the box. Sending, Done and Open chat
   clear the row; opening it doesn't. After Send the next reply opens with its box focused; after Done focus goes to the
-  next row. The sent row folds to one line ("Sent", or that it goes once back online). The box holds the space's own
-  draft, so text left in it is in the chat's composer too. Home's own [message box](#homes-message-box) is for
-  something new. An answer that was cut says **Read the rest in chat** in **Open chat**'s place.
+  next row. The sent row folds to one line, "Sent", once Kothar has the message, and only then is the answer it replied to
+  read. Refused, the row is as it was, its words back in it; offline, it stays as **Waiting to send** until it goes. The box holds the space's own
+  draft, so text left in it is in the chat's composer too. An answer that was cut says **Read the rest in chat** in **Open chat**'s place.
 - **What's asked from Home's box has its row at once** (`asking`, inbox-asked.ts): the space's name, what was asked
   and "Working…" where the time goes ("Waiting its turn" behind a running turn, "Waiting to send" offline). It opens to
   the question and **Open chat**. A message a closed window left unsent has such a row too. That same row becomes the answer, in the place it was asked in, and opens by itself
@@ -458,11 +473,11 @@ the ones that come with Kothar, the user's own (Add your own server), and commun
  │ Message                                                  │
  └──────────────────────────────────────────────────────────┘
 
- Home, until General has a message:
+ Home, until the first message in any space:
+              What do you want to get done?
  ┌──────────────────────────────────────────────────────────┐
- │ To General ▾   Message General                           │
+ │ Message General                                          │
  └──────────────────────────────────────────────────────────┘
-                    Ask General anything.
      ( How do I use Kothar? ) ( What are spaces? ) ( Plan my week )
 
         Community extensions to try: Git · Notes · Research
@@ -470,8 +485,8 @@ the ones that come with Kothar, the user's own (Add your own server), and commun
 
 - **The message box is the action.** An empty chat has no glyph tile and says only what the box can't: an
   invitation, one quieter line on where agents work and the palette's key.
-- **Questions to start with are on Home** (`InboxWelcome`), in the place of "Nothing needs you", sent to General as they're
-  clicked whatever the box is set to. They go for good with General's first message, and never show in a space.
+- **Questions to start with are on Home** (`InboxWelcome`), under the message box, sent to General as they're
+  clicked whatever the box is set to. They go for good with the first message in any space, and never show in a space.
 - **Never repeat what's a step away.** New space is in the sidebar; Add a folder is the header's folder button, which a
   folderless space's line points at. Don't add a second button for either.
 - **Suggestions stay quieter than the box:** hairline pills (`CHIP`) or faint text links, never lifted cards or

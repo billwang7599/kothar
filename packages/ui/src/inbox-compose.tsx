@@ -2,16 +2,16 @@
 // whose chat takes them as if typed there; the Inbox itself is no agent and has no chat.
 import { useCallback, useContext, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ClientMessage, SpaceGroup } from '@kothar/core/shared'
-import { BOX, BOX_READY, BOX_ROW, BOX_TEXT, CANT_SEND_YET, knownCommands, SEND_HINT, SendOrStop } from './chat/composer.tsx'
+import { BOX, BOX_READY, BOX_ROW, BOX_TEXT, knownCommands, SEND_HINT, SendOrStop } from './chat/composer.tsx'
 import { replyOutcome } from './chat/reply-actions.tsx'
-import { useSlashSkills } from './chat/slash-skills.tsx'
 import { takeComposerFocus } from './composer-focus.ts'
 import { Button, Select } from './controls.tsx'
 import { draftOf, saveDraft, saveDraftSoon, useDraftOffers } from './drafts.ts'
-import { EngineBlockContext } from './engine-state.tsx'
+import { NeedsAiContext, SET_UP } from './engine-state.tsx'
 import { useFilesOver } from './file-drop.ts'
 import { goesNow, whileBusy } from './inbox-busy.ts'
 import { answerTo, entersSend } from './inbox-reply.tsx'
+import { useCannotSend } from './inbox-send.ts'
 import { defaultSpace, inboxSendId, setInboxTo, useInboxTo } from './inbox-to.ts'
 import { asked } from './inbox-asked.ts'
 import { INBOX_TARGET } from './inbox.ts'
@@ -53,7 +53,19 @@ export function focusIn(what: string) {
   return !!at
 }
 
+/** The spaces the box can write to, in the sidebar's order, and the one it does. */
+export function useWritesTo(chats: ChatView[], groups?: readonly SpaceGroup[]) {
+  const spaces = spaceOrder(chats, { groups: groups ?? [], collapsed: new Set() })
+  const to = useInboxTo()
+  return { spaces, to, space: to ? spaces.find((s) => s.id === to.id) : defaultSpace(spaces) }
+}
+
 type Props = InboxComposeProps & {
+  /**
+   * The space the box writes to has its answer open under it, which this box is then the one to reply to. typing: the
+   * user is; sent: a message went, to this space.
+   */
+  answers?: { typing: () => void; sent: (space: ChatView) => void }
   /** The Inbox with the box in its place, and `ask` to send a text to a space as the box would. All of it takes a dropped file, to say where files go. */
   children: (box: ReactNode, ask: (space: ChatView, text: string) => void) => ReactNode
 }
@@ -62,35 +74,20 @@ type Props = InboxComposeProps & {
  * The message box over the Inbox's rows (PATTERNS.md → The Inbox's message box). One line under it says what a send did,
  * why it can't, or that the space is busy. Its room is always there, so nothing moves.
  */
-export function InboxCompose({ chats, loaded, groups, connected, send, select, newSpace, children }: Props) {
-  const spaces = spaceOrder(chats, { groups: groups ?? [], collapsed: new Set() })
-  const to = useInboxTo()
-  const space = to ? spaces.find((s) => s.id === to.id) : defaultSpace(spaces)
+export function InboxCompose({ chats, loaded, groups, connected, send, select, newSpace, answers, children }: Props) {
+  const { spaces, to, space } = useWritesTo(chats, groups)
   const name = space ? spaceLabel(space, spaces) : undefined
   const none = loaded && !spaces.length
   const gone = loaded && !none && to && !space ? to : undefined
   // A refused message coming back starts the box afresh, and ends what it said of sending it.
   const offers = useDraftOffers(INBOX_TARGET)
-  const [note, setNote] = useState<{ words: string; chatId?: string; heard?: boolean; offers: number }>()
+  const [note, setNote] = useState<{ words: string; chatId?: string; setUp?: boolean; heard?: boolean; offers: number }>()
   const say = (words: string, chatId?: string) => setNote({ words, chatId, offers })
   const quiet = () => note && setNote(undefined)
-  const blockOf = useContext(EngineBlockContext)
-  const { skills } = useSlashSkills()
+  const cannot = useCannotSend(connected)
+  const ai = useContext(NeedsAiContext)
   const online = useOnline()
 
-  /** Why the text can't go to the space from here, said under the box. */
-  const cannot = (target: ChatView, text: string) => {
-    if (!connected) return say(CANT_SEND_YET), true
-    const block = blockOf(target.run?.engine ?? target.engine)
-    if (block && target.status === 'idle') return say(`${block.name} isn’t ${block.state === 'missing' ? 'installed' : 'signed in'}. Your message stays here.`, target.id), true
-    // Kothar's own commands (/model) work the chat's message box. One sent as text would reach the agent: /plan would
-    // even let it edit.
-    const [, command] = /^\/([a-z-]+)(?=\s|$)/.exec(text) ?? []
-    if (!command || skills.some((s) => s.name === command)) return false
-    const known = knownCommands.get()?.KNOWN_COMMANDS.find((c) => c.name === command)
-    if (known ? known.action !== 'plan' && /\s\S/.test(text) : command !== 'plan') return false
-    return say(`/${command} works in the chat’s own message box.`, target.id), true
-  }
   /** Whether the text went. */
   const submit = (text: string) => {
     if (none) newSpace()
@@ -101,13 +98,19 @@ export function InboxCompose({ chats, loaded, groups, connected, send, select, n
   }
   /** Sends the text to the space, or says why it can't go. */
   const deliver = (target: ChatView, text: string) => {
-    if (cannot(target, text)) return false
+    const why = cannot(target, text)
+    // With no AI the line under the box says so already, with the way to one.
+    if (why && why === ai.words) return quiet(), false
+    // Not for one only waiting for Kothar: its chat can't send either.
+    if (why) return say(why, connected ? target.id : undefined), false
     const id = inboxSendId()
     const label = spaceLabel(target, spaces)
     const words = online ? `${replyOutcome(target) === 'Queued' && !goesNow(target) ? 'Queued in' : 'Sent to'} ${label}` : `Goes to ${label} when you’re back online`
     // Before it goes: an answer can't come first.
-    asked(target, id, text)
+    const replies = answers && target.id === space?.id
+    asked(target, id, text, replies ? 'there' : undefined)
     send({ ...answerTo(target, text), id })
+    if (replies) answers.sent(target)
     // Its row under the box shows it from here on, so what's sent is only said aloud.
     setNote({ words, heard: online, offers })
     return true
@@ -115,18 +118,21 @@ export function InboxCompose({ chats, loaded, groups, connected, send, select, n
   const refuseFiles = () => say('Pictures and files go in the chat itself. Your text stays here.', space?.id)
   const { handlers } = useFilesOver(refuseFiles)
   const missing = gone && `${gone.name} is ${chats.some((c) => c.id === gone.id) ? 'archived' : 'gone'}. Choose another space.`
-  const said = note?.offers === offers ? note : missing ? { words: missing, chatId: undefined, heard: false } : undefined
+  const said: Omit<NonNullable<typeof note>, 'offers'> | undefined =
+    note?.offers === offers ? note : missing ? { words: missing } : ai.words && connected ? { words: ai.words, setUp: true } : undefined
   const busy = (said && !said.heard) || !space || !name ? undefined : whileBusy(space, name, online)
   const line = useId()
   const box = (
-    <div data-composer="inbox" className="mx-auto w-full max-w-column shrink-0" data-inbox-compose>
+    <div data-composer="inbox" className="mx-auto w-full max-w-column shrink-0" data-inbox-compose data-answers={answers && ''}>
       <Box
         key={offers}
         name={name}
+        verb={answers ? 'Reply to' : 'Message'}
         ready={none || !!space}
         line={line}
         typed={(text) => {
           quiet()
+          if (text) answers?.typing()
           // From the first letter on it's to this space, whatever happens to it or the others meanwhile.
           if (!to && space && name && text) setInboxTo({ id: space.id, name })
         }}
@@ -137,7 +143,8 @@ export function InboxCompose({ chats, loaded, groups, connected, send, select, n
             <Button size="small" variant="ghost" onClick={newSpace}>
               New space…
             </Button>
-          ) : (
+          ) : // One space, and it's the one: nothing to pick. New space is in the sidebar.
+          spaces.length === 1 && !gone ? undefined : (
             <Picker
               value={space?.id ?? ''}
               options={[...spaces.map((s) => ({ value: s.id, label: spaceLabel(s, spaces) })), { value: NEW, label: 'New space…', disabled: !connected }]}
@@ -160,6 +167,11 @@ export function InboxCompose({ chats, loaded, groups, connected, send, select, n
             Open chat
           </Button>
         )}
+        {said?.setUp && (
+          <Button size="small" variant="ghost" onClick={ai.setUp}>
+            {SET_UP}
+          </Button>
+        )}
         {busy && <span>{busy}</span>}
       </div>
     </div>
@@ -177,6 +189,8 @@ export function InboxCompose({ chats, loaded, groups, connected, send, select, n
 type BoxProps = {
   /** The space it writes to, as the picker names it. */
   name?: string
+  /** What sending does there: "Message", or "Reply to". */
+  verb: string
   /** There's a space to send to, or none at all, when Send makes one. */
   ready: boolean
   /** The line under it, by id: read with the box. */
@@ -184,11 +198,11 @@ type BoxProps = {
   typed: (text: string) => void
   submit: (text: string) => boolean
   refuseFiles: () => void
-  picker: ReactNode
+  picker?: ReactNode
 }
 
 /** The box itself. It keeps what's typed in its own state, so a keystroke draws only this, and saves it as its own draft. */
-function Box({ name, ready, line, typed, submit, refuseFiles, picker }: BoxProps) {
+function Box({ name, verb, ready, line, typed, submit, refuseFiles, picker }: BoxProps) {
   const [text, setText] = useState(() => draftOf(INBOX_TARGET))
   const touched = useRef(false)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -214,7 +228,7 @@ function Box({ name, ready, line, typed, submit, refuseFiles, picker }: BoxProps
     e.preventDefault()
     row.focus()
   }
-  const label = name ? `Message ${name}` : 'Message'
+  const label = name ? `${verb} ${name}` : 'Message'
   return (
     <div className={`${BOX} ${BOX_READY}`} data-hairline="outline">
       <textarea
@@ -268,7 +282,7 @@ type PickerProps = {
 /** Which space it goes to, always by name. After a pick the cursor is back in the box; by touch it stays, with no keyboard. */
 function Picker({ value, options, placeholder, pick, newSpace }: PickerProps) {
   return (
-    <span className="flex min-w-0 items-center" data-composer-to>
+    <span className="flex min-w-0 items-center">
       <span className="pl-6 text-sm text-faint" aria-hidden="true">
         To
       </span>

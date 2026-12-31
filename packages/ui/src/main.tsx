@@ -72,7 +72,7 @@ import { engineName, folderName, folderOf, initialState, lineOf, reduce, type Ac
 import { setAllowAllAsker } from './chat/allow-all-request.ts'
 import { chooseProfile } from './chat/permission-chip.tsx'
 import { Banner, EngineBanner, LostConnection, lostConnection, TopBanners } from './banners.tsx'
-import { engineBlockOf, EngineBlockContext, ModelPickerContext } from './engine-state.tsx'
+import { engineBlockOf, EngineBlockContext, ModelPickerContext, needsAi, NeedsAiContext } from './engine-state.tsx'
 import { BY_FINGER, dockedPanels, MIN_WINDOW_PX, subscribeResize, useColumnPx, usePhone } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
 import { receiveCopyChanges } from './folder-copies-store.ts'
@@ -357,7 +357,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
         }
         dispatch(inboxShown() && theirs !== true ? { ...action, behind: true } : action)
       } else dispatch(action)
-      askedHears(action, () => latest().chats)
+      askedHears(action, () => latest().chats, sendRef.current)
       if (action.type === 'chat.undone' || action.type === 'chat.refused') comeBack(action, sendRef.current)
     },
     [notifier, dispatch, latest],
@@ -632,6 +632,9 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
     setSetupAgain((n) => n + 1)
     setSetupScreen(true)
   }, [setSetupScreen])
+  // While no engine can run anything, Home and a chat's note lead there (NeedsAiContext).
+  const needed = needsAi(state.engines, state.accounts)
+  const noAi = useMemo(() => ({ ...(needed && { words: needed }), setUp: openSetup }), [needed, openSetup])
   // Gone through to the end, the next launch goes from the intro straight into the app; skipped, setup comes back.
   // Leaving it (the intro handing off, or setup done or skipped), the message box in view takes the cursor, so the first
   // thing typed lands there rather than nowhere.
@@ -846,6 +849,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
       <MarketplaceLinkContext.Provider value={openMarketplaceOn}>
       <MarketContext value={marketplaceOn ? market : undefined}>
       <EngineBlockContext.Provider value={engineBlock}>
+      <NeedsAiContext.Provider value={noAi}>
       <ModelPickerContext.Provider value={modelPicker}>
       <MotionConfig reducedMotion="user" transition={motionTransition(reduceMotion)}>
         <div
@@ -1134,6 +1138,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
         </div>
       </MotionConfig>
       </ModelPickerContext.Provider>
+      </NeedsAiContext.Provider>
       </EngineBlockContext.Provider>
       </MarketContext>
       </MarketplaceLinkContext.Provider>

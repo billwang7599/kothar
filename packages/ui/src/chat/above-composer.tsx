@@ -1,10 +1,11 @@
 // What shows between the transcript and the message box: the archived and engine notes, the queue, workers'
 // permission requests, extensions waiting on the user, and a worker's view-only bar.
-import { memo, useCallback, useState } from 'react'
+import { memo, useCallback, useContext, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import type { ClientMessage, Connectivity, ExtensionInfo, ModelLists } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, confirm, Hint, MOTION } from '../controls.tsx'
 import { LineIcon } from '../line-icon.tsx'
+import { CONNECT_AI, NeedsAiContext, SET_UP } from '../engine-state.tsx'
 import { useSteady } from '../quiet.ts'
 import { engineName, listNameOf, type ChatView, type State, type WorkerRequest } from '../state.ts'
 import type { SettingsPage } from '../settings.tsx'
@@ -45,13 +46,14 @@ type EngineNoteProps = {
   openSettings: (page?: SettingsPage) => void
 }
 
-/** Why this chat's model can't run, with the way back to Settings. */
+/** Why this chat's model can't run, with the way back to Settings; with no engine on, to setup, as Home says it. */
 export function EngineNote({ chat, offers, noEngineOn, modelLists, extensions, connected, send, openSettings }: EngineNoteProps) {
+  const { setUp } = useContext(NeedsAiContext)
   return (
     <div className="mx-auto flex max-w-column items-center gap-12 rounded-lg border border-dashed px-14 py-12 text-muted">
       <span className="flex-1">
         {noEngineOn
-          ? 'No engine is on. Turn one on in Settings to start chatting.'
+          ? CONNECT_AI
           : chat.model
             ? `${chat.model} on ${engineName(offers) || chat.engine} can't run: ${offers?.enabled ? 'the engine no longer offers it' : 'the engine is off or gone'}. Pick another model, or go back to the models in Settings.`
             : `Nothing in the ${listNameOf(chat.role, modelLists, extensions)} model list can run. Add a model, or turn its engine on, in Settings.`}
@@ -61,8 +63,8 @@ export function EngineNote({ chat, offers, noEngineOn, modelLists, extensions, c
           Use Settings' models
         </Button>
       )}
-      <Button variant="primary" size="small" onClick={() => openSettings(noEngineOn ? 'engines' : 'models')}>
-        Open Settings
+      <Button variant="primary" size="small" onClick={() => (noEngineOn ? setUp() : openSettings('models'))}>
+        {noEngineOn ? SET_UP : 'Open Settings'}
       </Button>
     </div>
   )

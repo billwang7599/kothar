@@ -48,10 +48,11 @@ export const inboxTop = () => document.querySelector<HTMLElement>('[data-inbox-r
 
 /**
  * Puts focus on the Inbox's first row, so ↓ and Enter work at once and what needs the user comes first. With no rows, in
- * its message box, so they can just type; not by touch, where that would bring up the keyboard.
+ * its message box, so they can just type; not by touch, where that would bring up the keyboard. leaving: what rows there
+ * are, are going.
  */
-export function focusInbox() {
-  const empty = !document.querySelector('[data-inbox-row]') && !typesByTouch()
+export function focusInbox(leaving = false) {
+  const empty = (leaving || !document.querySelector('[data-inbox-row]')) && !typesByTouch()
   const to = (empty && document.querySelector<HTMLElement>('[data-inbox-compose] textarea')) || inboxTop()
   to?.focus({ preventScroll: true })
   return !!to && document.activeElement === to

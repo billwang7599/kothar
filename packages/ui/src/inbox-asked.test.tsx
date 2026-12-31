@@ -7,7 +7,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ChatEntry, ClientMessage, LastTurn } from '@kothar/core/shared'
 import { outbox } from './chat/outbox.ts'
-import { resetDraftsForTests } from './drafts.ts'
+import { resetDraftsForTests, saveDraft } from './drafts.ts'
 import { askedHears, askedNotSent, askingOf, forgetAsked } from './inbox-asked.ts'
 import { InboxList } from './inbox-list.tsx'
 import { setInboxTo } from './inbox-to.ts'
@@ -41,7 +41,7 @@ const hear = (...actions: object[]) =>
   act(() => {
     for (const action of actions) {
       state = reduce(state, action as Action)
-      askedHears(action as Action, () => state.chats)
+      askedHears(action as Action, () => state.chats, (m) => sent.push(m))
     }
     paint()
   })
@@ -65,14 +65,15 @@ afterEach(() => {
   localStorage.clear()
   sessionStorage.clear()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 const box = () => host.querySelector<HTMLTextAreaElement>('[data-inbox-compose] textarea')!
-const type = (text: string) =>
+const type = (text: string, into = box()) =>
   act(() => {
-    box().focus()
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box(), text)
-    box().dispatchEvent(new Event('input', { bubbles: true }))
+    into.focus()
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(into, text)
+    into.dispatchEvent(new Event('input', { bubbles: true }))
   })
 /** Sends it from the box, to the space the box is on; the id it went with. */
 const ask = (text: string) => {
@@ -89,7 +90,7 @@ const isOpen = () => head().getAttribute('aria-expanded') === 'true'
 const button = (name: string) => [...row().querySelectorAll('button')].find((b) => b.textContent === name)
 
 let minute = 0
-const at = () => `2030-01-01T00:${String(++minute).padStart(2, '0')}:00.000Z`
+const at = () => new Date(Date.UTC(2030, 0, 1, 0, ++minute)).toISOString()
 const said = (chatId: string, text: string, sent?: string, more: object = {}) => ({ type: 'chat.entry', chatId, entry: { type: 'user.message', at: at(), text, ...(sent && { sent }), ...more } as ChatEntry })
 const status = (chatId: string, now: string, more: object = {}) => ({ type: 'chat.status', chatId, status: now, ...more })
 const starts = (id: string, text: string, chatId = 'main') => [said(chatId, text, id), status(chatId, 'running')]
@@ -133,7 +134,7 @@ test('opened, it has what was asked and Open chat; it stays open as the answer c
 })
 
 test('the answer doesn’t open under someone writing, nor over a row that’s open', () => {
-  show([space('main'), space('shop', { doneAt: '2026-01-02T00:00:00.000Z', lastTurn: { asked: 'x', answer: 'Sold out.' } })])
+  show([space('main'), space('shop', { doneAt: at(), lastTurn: { asked: 'x', answer: 'Sold out.' } })])
   const shop = () => host.querySelector<HTMLElement>('[data-inbox-of="shop"] [data-inbox-row]')!
   const main = () => host.querySelector<HTMLElement>('[data-inbox-of="main"] [data-inbox-row]')!
   expect(shop().getAttribute('aria-expanded')).toBe('true')
@@ -200,8 +201,8 @@ test('one that fails says why in its row; one the user stops folds and goes', ()
   hear(...starts(ask('Go'), 'Go'), ...ends({ asked: 'Go', error: 'Out of credit' }))
   expect(isOpen()).toBe(true)
   expect(row().textContent).toContain('Didn’t finish: Out of credit')
-  // Open, it stays for them to answer or close.
-  hear(...starts(ask('Again'), 'Again'), ...ends({ asked: 'Again', stopped: true }))
+  // Open, it stays for them to answer or close, whatever the chat does.
+  hear(...starts('other', 'Again'), ...ends({ asked: 'Again', stopped: true }))
   expect(row().textContent).toContain('Stopped before it finished.')
   act(() => head().click())
   hear(...starts(ask('Once more'), 'Once more'), ...ends({ asked: 'Once more', stopped: true }))
@@ -243,6 +244,8 @@ test('one a closed window left unsent shows as waiting, unless an answer there i
   expect(state({}, { back: undefined })).toBeUndefined()
   expect(state({}, { flying: true })).toBeUndefined()
   expect(state({ doneAt: '2026-01-02T00:00:00.000Z' }, {})).toBeUndefined()
+  // Sent after that answer came, it's a reply to it.
+  expect(state({ doneAt: '2026-01-02T00:00:00.000Z' }, { at: Date.parse('2026-01-02T00:01:00.000Z') })).toBe('unsent')
 })
 
 test('an approval midway is under Needs you, and the row is back once it’s answered', () => {
@@ -275,10 +278,15 @@ test('two messages to one space are one row, with the latest asked; the first’
 })
 
 test('asked again over an answer not read yet, it’s still one row, and the user’s own open one stays', () => {
-  show([space('main', { doneAt: '2026-01-02T00:00:00.000Z', lastTurn: { asked: 'x', answer: 'Old.' } })])
-  act(() => row().querySelector<HTMLElement>('[data-reply-box]')!.focus())
+  show([space('main'), space('shop', { doneAt: at(), lastTurn: { asked: 'x', answer: 'Old.' } })])
+  const own = row().querySelector<HTMLTextAreaElement>('[data-reply-box]')!
+  type('Half an answer', own)
+  // Its own box has words, so the message box starts something new, and says so.
+  act(() => setInboxTo({ id: 'shop', name: 'Shop' }))
+  expect(box().getAttribute('aria-label')).toBe('Message Shop')
   const id = ask('New')
-  hear(...starts(id, 'New'))
+  hear(...starts(id, 'New', 'shop'))
+  expect(own.value).toBe('Half an answer')
   expect(rows()).toHaveLength(1)
   expect(row().textContent).toContain('Old.')
   act(() => button('Done')!.click())
@@ -324,7 +332,7 @@ test('a reload keeps it: still going it works, answered meanwhile it’s the ans
   const reload = async (chat: ChatView) => {
     vi.resetModules()
     const again = await import('./inbox-asked.ts')
-    again.askedHears({ type: 'snapshot' }, () => [chat])
+    again.askedHears({ type: 'snapshot' }, () => [chat], () => {})
     return JSON.parse(sessionStorage.getItem('kothar.inboxAsked')!).main
   }
   const saved = sessionStorage.getItem('kothar.inboxAsked')!
@@ -334,4 +342,175 @@ test('a reload keeps it: still going it works, answered meanwhile it’s the ans
   expect(await reload(space('main', { entries }))).toBeUndefined()
   sessionStorage.setItem('kothar.inboxAsked', saved)
   expect(await reload(space('other'))).toBeUndefined()
+})
+
+// The space the message box is on has its answer open right under it: one box for the two, the one that's there.
+const done = (id: string, more: object = {}) =>
+  space(id, { doneAt: at(), lastTurn: { asked: `Do ${id}`, answer: `${id} is done.` }, ...more })
+const rowOf = (id: string) => host.querySelector<HTMLElement>(`[data-inbox-of="${id}"]`)!
+const press = (id: string) => act(() => rowOf(id).querySelector<HTMLElement>('[data-inbox-row]')!.click())
+const own = (id: string) => rowOf(id).querySelector<HTMLTextAreaElement>('[data-reply-box]')
+const label = () => box().getAttribute('aria-label')
+
+test('the open answer of the message box’s space has no second box: that one replies to it', () => {
+  show([done('main'), done('shop')])
+  expect(label()).toBe('Message Main')
+  press('main')
+  expect(host.querySelectorAll('textarea')).toHaveLength(1)
+  expect(label()).toBe('Reply to Main')
+  expect([...rowOf('main').querySelectorAll('button')].slice(1).map((b) => b.textContent)).toEqual(['Open chat', 'Done'])
+  // Another space's has its own.
+  press('shop')
+  expect(own('shop')).not.toBeNull()
+  expect(label()).toBe('Message Main')
+})
+
+test('a reply from the message box works on in its row, its answer read, and the next one opens ready to answer', () => {
+  show([done('main'), done('shop')])
+  press('main')
+  const id = ask('And the port?')
+  expect(rowOf('main').querySelector('[data-asking]')!.textContent).toBe('Working…')
+  expect(sent.filter((m) => m.type === 'chat.read')).toEqual([])
+  hear({ type: 'chat.accepted', chatId: 'main', id })
+  expect(sent.filter((m) => m.type === 'chat.read')).toEqual([{ type: 'chat.read', chatId: 'main' }])
+  hear(...starts(id, 'And the port?'), ...ends({ asked: 'And the port?', answer: '4318' }))
+  expect(rowOf('main').querySelector('[data-inbox-row]')!.getAttribute('aria-expanded')).toBe('true')
+  expect(rowOf('main').querySelector('[data-reply-answer]')!.textContent).toContain('4318')
+  expect(label()).toBe('Reply to Main')
+})
+
+test('refused, a reply from the message box leaves the answer as it was, unread', () => {
+  show([done('main'), space('shop')])
+  const id = ask('Go on')
+  hear({ type: 'chat.refused', chatId: 'main', id, text: 'Go on', attachments: [], error: 'Claude Code is off.' })
+  expect(rowOf('main').textContent).toContain('main is done.')
+  expect(rowOf('main').querySelector('[data-asking]')).toBeNull()
+  expect(sent.filter((m) => m.type === 'chat.read')).toEqual([])
+})
+
+test('words in an answer’s own box keep it there, whatever the message box is on', () => {
+  show([space('main'), done('shop')])
+  type('Half', own('shop')!)
+  act(() => setInboxTo({ id: 'shop', name: 'Shop' }))
+  expect(own('shop')!.value).toBe('Half')
+  expect(label()).toBe('Message Shop')
+  // Emptied, it isn't taken from under the cursor.
+  type('', own('shop')!)
+  act(() => setInboxTo())
+  act(() => setInboxTo({ id: 'shop', name: 'Shop' }))
+  expect(document.activeElement).toBe(own('shop'))
+  // The cursor in the message box and nothing here: one box is enough.
+  act(() => box().focus())
+  act(() => setInboxTo())
+  act(() => setInboxTo({ id: 'shop', name: 'Shop' }))
+  expect(own('shop')).toBeNull()
+  expect(label()).toBe('Reply to Shop')
+  // And back, with what was typed here in place.
+  type('To Shop')
+  act(() => setInboxTo({ id: 'main', name: 'Main' }))
+  expect(own('shop')!.value).toBe('')
+  expect(box().value).toBe('To Shop')
+})
+
+test('a chat with a draft of its own keeps its box, the draft in it', () => {
+  saveDraft('main', 'Typed in the chat')
+  show([done('main')])
+  expect(own('main')!.value).toBe('Typed in the chat')
+  expect(label()).toBe('Message Main')
+})
+
+test('answered from its own box, the next answer’s is the message box, and the cursor goes there', () => {
+  show([done('main'), done('shop')])
+  press('shop')
+  type('Yes', own('shop')!)
+  act(() => void own('shop')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
+  expect(rowOf('main').querySelector('[data-inbox-row]')!.getAttribute('aria-expanded')).toBe('true')
+  expect(document.activeElement).toBe(box())
+  expect(label()).toBe('Reply to Main')
+})
+
+// The one card that needs the user opens by itself, over an answer nobody is at.
+const asksIn = (id: string, more: object = {}) =>
+  space(id, { status: 'waiting', items: [{ kind: 'permission', requestId: `r-${id}`, name: 'Bash', toolKind: 'shell', summary: 'ls -la ~/Downloads', input: {}, outcome: 'pending' }], ...more })
+const openRows = () => [...host.querySelectorAll<HTMLElement>('[data-inbox-of]:has([aria-expanded="true"])')].map((r) => r.dataset.inboxOf)
+const answersAsked = () => {
+  show([space('main'), space('shop')])
+  hear(...starts(ask('Go'), 'Go'), ...ends({ asked: 'Go', answer: 'Done.' }))
+  expect(openRows()).toEqual(['main'])
+}
+const nowAsks = (id: string) => {
+  const focus = document.activeElement
+  state = { ...state, chats: state.chats.map((c) => (c.id === id ? asksIn(id) : c)) }
+  act(paint)
+  expect(document.activeElement).toBe(focus)
+}
+
+test('a lone approval opens over an answer that opened by itself, its exact command in view', () => {
+  answersAsked()
+  nowAsks('shop')
+  expect(openRows()).toEqual(['shop'])
+  expect(rowOf('shop').querySelector('[data-request]')!.textContent).toContain('ls -la ~/Downloads')
+  expect([...rowOf('shop').querySelectorAll('button')].some((b) => b.textContent === 'Approve')).toBe(true)
+})
+
+test('it stays a row while the user is at that answer: opened by them, written to, or with the keys on it', () => {
+  answersAsked()
+  // They closed it and opened it again.
+  press('main')
+  press('main')
+  nowAsks('shop')
+  expect(openRows()).toEqual(['main'])
+  act(() => root.render(null))
+  act(() => forgetAsked('main'))
+
+  answersAsked()
+  type('A reply half wri')
+  nowAsks('shop')
+  expect(openRows()).toEqual(['main'])
+  type('')
+  act(() => root.render(null))
+  act(() => forgetAsked('main'))
+
+  answersAsked()
+  act(() => rowOf('main').querySelector<HTMLElement>('[data-inbox-row]')!.focus())
+  nowAsks('shop')
+  expect(openRows()).toEqual(['main'])
+})
+
+test('with nothing open it opens too, after a card answered or an answer closed; one of two that’s left doesn’t', () => {
+  answersAsked()
+  press('main')
+  act(() => box().focus())
+  nowAsks('shop')
+  expect(openRows()).toEqual(['shop'])
+  act(() => root.render(null))
+
+  show([asksIn('main'), asksIn('shop')])
+  expect(openRows()).toEqual([])
+  press('main')
+  press('main')
+  act(() => box().focus())
+  state = { ...state, chats: [space('main'), asksIn('shop')] }
+  act(paint)
+  expect(openRows()).toEqual([])
+})
+
+test('by touch, a row that came to be where the last tap was isn’t one they’re at', () => {
+  answersAsked()
+  const list = host.querySelector('[data-inbox]')!
+  const all = list.querySelectorAll.bind(list)
+  // The browser's :hover, which jsdom doesn't have: the answer's row, now under where Send was.
+  vi.spyOn(list, 'querySelectorAll').mockImplementation(((what: string) => all(what.replace(':hover', '[data-inbox-of="main"]'))) as never)
+  nowAsks('shop')
+  expect(openRows()).toEqual(['main'])
+  act(() => root.render(null))
+  act(() => forgetAsked('main'))
+
+  answersAsked()
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: /coarse/.test(query), addEventListener() {}, removeEventListener() {} }))
+  const again = host.querySelector('[data-inbox]')!
+  const every = again.querySelectorAll.bind(again)
+  vi.spyOn(again, 'querySelectorAll').mockImplementation(((what: string) => every(what.replace(':hover', '[data-inbox-of="main"]'))) as never)
+  nowAsks('shop')
+  expect(openRows()).toEqual(['shop'])
 })

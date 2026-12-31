@@ -124,7 +124,8 @@ function seedReplies(garage) {
     { at: at(3), type: 'text.completed', text: LINES },
     { at: at(4), type: 'turn.completed', ...end },
   ]
-  writeChat(garage, LONG, { name: 'Long answer', order: 0, doneAt: at(4) }, turn())
+  // Not first: Home's message box is on the first one, whose answer has no box of its own.
+  writeChat(garage, LONG, { name: 'Long answer', order: 3, doneAt: at(4) }, turn())
   writeChat(garage, STOPPED, { name: 'Stopped', order: 1 }, turn({ error: 'Interrupted' }))
   writeChat(garage, WAITING, { name: 'Waiting', order: 2 }, [])
 }
@@ -409,7 +410,8 @@ async function computersFitAt(browser, url, width, size) {
 
 // Home first, then chats: Home's styles load with it and stay, so they must not reach a chat's rows. In each chat the
 // reply's Copy and ⋯ are under its last line and off "Waiting for 2 subagents", at the end and scrolled up from it. On
-// Home, the reply box stays in view under an answer taller than the window.
+// Home, the reply box stays in view under an answer taller than the window; with Home's message box set to that space,
+// that box does, over it, and typing there moves nothing.
 async function replyRowsFit(browserName, browser) {
   const core = await start(`replies-${browserName}`, { setUp: true, seed: seedReplies, script: subagentScript() })
   const problems = []
@@ -442,6 +444,22 @@ async function replyRowsFitAt(browser, url, size) {
       return Math.abs(bar.bottom - bottom) > 1 ? `Home's reply box ends ${Math.round(bar.bottom - bottom)} px from Home's bottom` : undefined
     })
     if (under) problems.push(under)
+    await page.locator('[data-inbox-compose] [role=combobox]').click({ timeout: 5000 })
+    await page.getByRole('option', { name: 'Long answer' }).click({ timeout: 5000 })
+    await box.waitFor({ state: 'detached', timeout: 5000 })
+    const pinned = () =>
+      page.locator('[data-answers]').evaluate((el) => {
+        const list = el.closest('[data-inbox]')
+        const off = Math.round(el.getBoundingClientRect().top - list.getBoundingClientRect().top)
+        return { scrolled: Math.round(list.scrollTop), off }
+      })
+    await page.locator('[data-inbox]').evaluate((list) => list.scrollTo(0, 400))
+    const before = await pinned()
+    await page.locator('[data-answers] textarea').pressSequentially('And', { timeout: 5000 })
+    const after = await pinned()
+    if (before.scrolled < 300 || before.off < 0 || before.off > 12) problems.push(`Home's message box isn't pinned over the answer it replies to: ${JSON.stringify(before)}`)
+    if (after.scrolled !== before.scrolled) problems.push(`typing there scrolled Home from ${before.scrolled} to ${after.scrolled} px`)
+    await page.locator('[data-answers] textarea').fill('')
 
     for (const [id, name] of [[STOPPED, 'a stopped reply'], [WAITING, 'a reply waiting for subagents']]) {
       const row = page.locator(`button[data-chat-id="${id}"]`)

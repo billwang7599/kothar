@@ -14,7 +14,8 @@ import { Banner, EngineBanner, TopBanners } from './banners.tsx'
 import { Composer } from './chat/composer.tsx'
 import { failedForSignIn } from './chat/error-words.ts'
 import { setToastSink, type ToastRequest } from './controls.tsx'
-import { blockedWords, EngineBlockContext, engineBlockOf } from './engine-state.tsx'
+import { EngineNote } from './chat/above-composer.tsx'
+import { blockedWords, CONNECT_AI, EngineBlockContext, engineBlockOf, needsAi, NeedsAiContext } from './engine-state.tsx'
 import { reloadShortcuts } from './shortcuts.ts'
 import { Progress } from './sign-in-again.tsx'
 import type { ChatView, modelMenu } from './state.ts'
@@ -145,14 +146,45 @@ test('main lists the banners inside TopBanners, most urgent first: the engine be
   expect(at('<GitModeNotice')).toBeLessThan(at('<UpdateNotice'))
 })
 
-test('engineBlockOf: only an engine that is on and not installed or not signed in blocks; off is EngineNote’s', () => {
+test('engineBlockOf: an engine not installed, not signed in or off blocks, and says which', () => {
   expect(engineBlockOf([CLAUDE], [SIGNED_OUT], 'claude-code')).toEqual({ name: 'Claude Code', state: 'signedOut' })
   expect(engineBlockOf([MISSING], [], 'claude-code')).toEqual({ name: 'Claude Code', state: 'missing' })
-  expect(engineBlockOf([{ ...CLAUDE, enabled: false }], [SIGNED_OUT], 'claude-code')).toBeUndefined()
+  expect(engineBlockOf([{ ...CLAUDE, enabled: false }], [SIGNED_OUT], 'claude-code')).toEqual({ name: 'Claude Code', state: 'off' })
+  expect(engineBlockOf([{ ...MISSING, enabled: false }], [], 'claude-code')).toEqual({ name: 'Claude Code', state: 'missing' })
   expect(engineBlockOf([{ ...CLAUDE, signedIn: true }], [], 'claude-code')).toBeUndefined()
   // Signed in as the account in use, even though the engine's own login is out.
   const work = { ...SIGNED_OUT, active: 'work', accounts: [...SIGNED_OUT.accounts, { id: 'work', kind: 'login', signedIn: true }] } as EngineAccounts
   expect(engineBlockOf([CLAUDE], [work], 'claude-code')).toBeUndefined()
+})
+
+test('needsAi: only while no engine at all can take a message, naming one that’s on', () => {
+  const off = { ...MISSING, enabled: false }
+  expect(needsAi([off, { ...off, id: 'codex' }], [])).toBe(CONNECT_AI)
+  expect(needsAi([{ ...CLAUDE, enabled: false }], [])).toBe(CONNECT_AI)
+  expect(needsAi([off, { ...CLAUDE, id: 'codex', name: 'Codex' }], [])).toBe('Codex isn’t signed in.')
+  expect(needsAi([MISSING], [])).toBe('Claude Code isn’t installed.')
+  expect(needsAi([MISSING, { ...CLAUDE, id: 'codex', signedIn: true }], [])).toBeUndefined()
+  // Not known yet.
+  expect(needsAi([], [])).toBeUndefined()
+})
+
+test('a chat with no engine on says what Home says, and leads to setup; another reason still leads to Settings', () => {
+  const setUp = vi.fn()
+  const openSettings = vi.fn()
+  const note = (noEngineOn: boolean) =>
+    render(
+      <NeedsAiContext value={{ words: CONNECT_AI, setUp }}>
+        <EngineNote chat={CHAT} noEngineOn={noEngineOn} connected send={() => {}} openSettings={openSettings} />
+      </NeedsAiContext>,
+    )
+  note(true)
+  expect(host.textContent).toBe('Connect an AI to start.Set up')
+  act(() => buttonNamed('Set up')!.click())
+  expect(setUp).toHaveBeenCalledOnce()
+  note(false)
+  act(() => buttonNamed('Open Settings')!.click())
+  expect(openSettings).toHaveBeenCalledWith('models')
+  expect(setUp).toHaveBeenCalledOnce()
 })
 
 const MENU = { value: undefined, choices: [], levels: [], thinking: undefined, runnable: true } as unknown as ReturnType<typeof modelMenu>

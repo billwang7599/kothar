@@ -20,21 +20,41 @@ export function readiness(engine: EngineInfo, accounts?: EngineAccounts): Engine
 }
 
 /**
- * An engine that's on but can't run a message: not installed, or its active account isn't signed in. elsewhere: it signs
- * in only on the computer, and this is a paired device.
+ * An engine that can't run a message: not installed, its active account isn't signed in, or it's off (in the chat itself
+ * EngineNote takes the box's place then). elsewhere: it signs in only on the computer, and this is a paired device.
  */
-type EngineBlock = { name: string; state: 'missing' | 'signedOut'; elsewhere?: true }
+type EngineBlock = { name: string; state: Exclude<EngineReadiness, 'ready'>; elsewhere?: true }
 
-/** The engine with this id can't take a message now, and why; undefined when it can (or it's off: EngineNote says so). */
+/** The engine with this id can't take a message now, and why; undefined when it can. */
 export function engineBlockOf(engines: EngineInfo[], accounts: EngineAccounts[], id: string | undefined): EngineBlock | undefined {
   const engine = engines.find((e) => e.id === id)
-  if (!engine?.enabled) return undefined
+  if (!engine) return undefined
+  if (!engine.enabled) return { name: engineName(engine), state: engine.installed ? 'off' : 'missing' }
   const own = accounts.find((a) => a.engine === engine.id)
   const state = readiness(engine, own)
-  if (state !== 'missing' && state !== 'signedOut') return undefined
+  if (state === 'ready') return undefined
   const elsewhere = state === 'signedOut' && signsInElsewhere(own, own?.accounts.find((a) => a.id === own.active))
   return { name: engineName(engine), state, ...(elsewhere && { elsewhere }) }
 }
+
+/** With no AI on: said wherever a message would be written, always beside a button that opens setup. */
+export const CONNECT_AI = 'Connect an AI to start.'
+/** That button. */
+export const SET_UP = 'Set up'
+
+/**
+ * What to say while no engine can take a message, whichever space it's for; undefined while one can, or while the core
+ * hasn't said which there are. One that's on but isn't installed or signed in is named: its user has started already.
+ */
+export function needsAi(engines: EngineInfo[], accounts: EngineAccounts[]): string | undefined {
+  const stateOf = (engine: EngineInfo) => readiness(engine, accounts.find((a) => a.engine === engine.id))
+  if (!engines.length || engines.some((e) => stateOf(e) === 'ready')) return undefined
+  const on = engines.find((e) => e.enabled)
+  return on ? `${engineName(on)} isn’t ${stateOf(on) === 'missing' ? 'installed' : 'signed in'}.` : CONNECT_AI
+}
+
+/** needsAi's words, and what opens Pick your AI, for Home and a chat's note without passing them down. */
+export const NeedsAiContext = createContext<{ words?: string; setUp: () => void }>({ setUp: () => {} })
 
 // The app's engines, for the message box to ask about its chat's engine without the chat passing them down.
 export const EngineBlockContext = createContext<(engine: string | undefined) => EngineBlock | undefined>(() => undefined)
@@ -49,8 +69,8 @@ export const ModelPickerContext = createContext<{ off: string[]; replying: boole
 export function blockedWords({ name, state, elsewhere }: EngineBlock) {
   const signIn = elsewhere ? SIGN_IN_ON_COMPUTER : 'Sign in above'
   return state === 'missing'
-    ? { placeholder: `Install ${name} to send`, hint: `${name} isn't installed · Install it from the banner above`, toast: `${name} isn't installed, so this can't be sent yet. Install it from the banner above; your message stays in the box.` }
-    : { placeholder: `Sign in to ${name} to send`, hint: `${name} isn't signed in · ${signIn}`, toast: `${name} isn't signed in, so this can't be sent yet. ${signIn}; your message stays in the box.` }
+    ? { placeholder: `Install ${name} to send`, hint: `${name} isn't installed · Install it from the banner above`, toast: `${name} isn't installed. Install it above; your message is kept.` }
+    : { placeholder: `Sign in to ${name} to send`, hint: `${name} isn't signed in · ${signIn}`, toast: `${name} isn't signed in. ${signIn}; your message is kept.` }
 }
 
 /** The words and colour for each state, the same in Settings → Engines and on the setup screen. */

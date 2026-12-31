@@ -850,8 +850,12 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   box and showed nowhere read as lost. The window keeps each space's latest one (sessionStorage), by the id it was sent
   with, and works out from the space whether it's still going, so the core knows nothing of it and a reply that never
   comes can't leave it hanging after a reload. Only the latest: a list of everything asked would be a second chat, and
-  those stay in the space. A reply sent from a row has none, as before: the user is going through them, and the next one
-  opens.
+  those stay in the space. A reply sent from a row leaves once Kothar has it: the user is going through them, and the
+  next one opens. Until then the row stays, and the answer isn't read: a refused reply used to say "Sent" and lose its row.
+- **One answer never has two boxes to reply in** (`answers`, `boxed` in inbox-list.tsx): General's answer open under a
+  message box that writes to General had one each, for the same chat. The one over the rows is always there, so it's the
+  one that stays, pinned while the answer scrolls. But the row's own box holds that chat's draft, so it's there whenever
+  there's one: two half-written messages still never mix, and none is hidden.
 - **One answer, one row: a turn that only answered another space doesn't make its space unread** (`answersElsewhere`,
   core `turn-inputs.ts`): when General (or any space) asks Payments something, the user asked General, and hears it there. Two
   rows for one answer were clutter, so Payments' `doneAt` stays as it was, and the sidebar, Home and notifications,

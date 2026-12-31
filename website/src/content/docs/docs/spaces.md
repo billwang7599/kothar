@@ -151,12 +151,13 @@ chat you were in.
   While you're on the Home screen, a reply that finishes in that chat is new, as in any other space.
 - **⌘⇧↩︎** (**Ctrl+Shift+Enter**) goes to the card waiting in the open chat, or opens the Home screen when the cards
   wait elsewhere. See [Permissions](/docs/permissions/).
-- Cards are grouped by space, the one waiting longest first. Each is one short row: what it is (**Approval**,
-  **Question**, a plan's **Plan ready**) or which subagent it's from, one line of what it's about, and how long it has
-  waited. **↑** and **↓** move between the rows and **Enter** opens one to its card: the agent's last line and the same
-  buttons as in the chat. An answer in either place answers both. A lone card shows open. A plan's card also has
-  **Approve**, beside **Show plan**, so you can approve it without opening the chat; to edit it, choose steps or
-  cancel it, use **Show plan**.
+- Cards are grouped by space, the one waiting longest first. Each is one short row: its space, one line of what it
+  asks ("Approve: run npm test", "Asks: Which style?", "Plan ready: Tidy the shed"), and how long it has waited. One
+  from a subagent starts with its name. **↑** and **↓** move between the rows and **Enter** opens one to its card: the
+  agent's last line and the same buttons as in the chat. An answer in either place answers both. The one card that
+  needs you opens by itself, unless you're busy with an answer under it. A plan's card also has **Approve**, beside
+  **Show plan**, so you can approve it without opening the chat; to edit it, choose steps or cancel it, use **Show
+  plan**.
 - **Open chat**, under an open card, goes to the card in its chat.
 - When several chats need you, or several finish, the one notification they share opens the Home screen. There's no
   notification for what you can already see here.
@@ -166,8 +167,8 @@ chat you were in.
 
 ### Start something new
 
-- The message box at the top starts something in any space without leaving the Home screen. **To** shows which space it
-  goes to: [**General**](#general), until you pick another, and again once you've sent. **New space…**, at the end of that list,
+- The message box at the top starts something in any space without leaving the Home screen. Once you have more than
+  one space, **To** shows which it goes to: [**General**](#general), until you pick another, and again once you've sent. **New space…**, at the end of that list,
   makes one and keeps what you typed.
 - Your message goes to that space's own chat, as if you had typed it there, with that space's AI, model and permissions.
   If the space is busy or waiting, a line under the box says so before you send, and what your message will do: wait its
@@ -185,7 +186,10 @@ chat you were in.
 
 - Each space has one row with its latest answer, newest first. Open it to see what you asked, the start of the answer and
   a box to reply in. Your reply goes to that space's own chat, as if you had typed it there.
-- **Send** clears the row and opens the next one, so you can go through them all without leaving the Home screen.
+- An answer from the space the message box at the top is on has no box of its own: reply in that one, which then reads
+  **Reply to** and the space's name.
+- **Send** clears the row and opens the next one, so you can go through them all without leaving the Home screen. If
+  Kothar can't take your reply, the row and your words stay. Offline, the row says **Waiting to send** until it goes.
   **Done** clears a row without replying, and **Open chat** (**Read the rest in chat** when there's more) goes to the
   full answer. Only opening a row doesn't clear it.
 - A reply you started and didn't send is kept, and is in that space's message box too. To attach files, use **Open chat**.

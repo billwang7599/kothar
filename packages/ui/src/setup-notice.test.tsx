@@ -135,16 +135,16 @@ test('a screen reader hears of a new one, and nothing when it goes', () => {
   draw(<InboxAnnouncer count={0} mark />)
   expect(said()).toBe('Home, an extension needs a download')
   draw(<InboxAnnouncer count={1} mark />)
-  expect(said()).toContain('1 card needs you')
+  expect(said()).toContain('1 thing needs you')
   draw(<InboxAnnouncer count={1} mark={false} />)
-  expect(said()).toContain('1 card needs you')
+  expect(said()).toContain('1 thing needs you')
 })
 
 test('extensions’ cards sit in a group of their own below what agents wait on, and opening it marks them seen', () => {
   inbox([extension('clips', { unseen: true }), extension('ready'), extension('sounds', {})], [waiting('Payments')])
   expect(sent).toEqual([])
   openInbox()
-  expect([...list().querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Payments', 'Extensions'])
+  expect([...list().querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Needs you', 'Extensions'])
   expect([...list().querySelectorAll('[data-inbox-group="Extensions"] [data-inbox-head]')].map((h) => h.textContent)).toEqual(['Clips', 'Sounds'])
   expect(sent).toEqual([{ type: 'extension.setup.seen', extensionId: 'clips' }])
   // The one card an agent waits on is the one that shows open.
@@ -210,7 +210,7 @@ test('it downloads in place: progress, Cancel on the same button, then Ready', (
   inbox([extension('clips', undefined, { status: 'ready' })])
   expect(list().querySelector('[data-inbox-folded]')!.textContent).toBe('ReadyClips')
   act(() => void vi.advanceTimersByTime(FOLDED_MS + 50))
-  expect(list().textContent).toContain('Nothing needs you.')
+  expect(list().querySelector('[data-inbox-rows]')).toBeNull()
 })
 
 test('a failed download says why, with Try again', () => {

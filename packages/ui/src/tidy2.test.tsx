@@ -88,12 +88,12 @@ test("an Inbox entry under its space's heading names only a worker, never the sp
   })
   render(<InboxList loaded newSpace={() => {}} extensions={[]} chats={[space, worker]} connected send={() => {}} select={() => {}} />)
   const list = document.querySelector<HTMLElement>('[data-inbox]')!
-  expect([...list.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Payments'])
-  // Each card is one row: who or what, then its line. The lead's says what it is; the worker's names the worker.
+  expect([...list.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Needs you'])
+  // Each card is one row, the space's name first; the worker's then names the worker.
   const rows = [...list.querySelectorAll('[data-inbox-row]')]
   expect(rows).toHaveLength(2)
-  expect(rows.filter((r) => r.textContent!.includes('Payments'))).toEqual([])
-  expect(rows.map((r) => r.querySelector('[data-inbox-head]')!.textContent)).toEqual(['Approval', 'Refunds worker'])
+  expect(rows.map((r) => r.querySelector('[data-inbox-head]')!.textContent)).toEqual(['Payments', 'Payments'])
+  expect(rows.map((r) => r.querySelector('[data-inbox-line]')!.textContent!.split(':')[0])).toEqual(['Approve', 'Refunds worker · Approve'])
 })
 
 const sidebar = () => <LeftSidebar panels={[]} nav={(launchers) => <nav>{launchers}</nav>} footer={null} />

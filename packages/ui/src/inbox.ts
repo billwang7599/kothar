@@ -129,7 +129,7 @@ export const inboxLabel = (count: number, download = false, replies = 0) =>
 
 /** What the live region says when the count changes: only when it goes up. */
 export const inboxAnnouncement = (before: number, after: number) =>
-  after > before ? `${after} ${after === 1 ? 'card needs' : 'cards need'} you on Home` : undefined
+  after > before ? `${after} ${after === 1 ? 'thing needs' : 'things need'} you on Home` : undefined
 /** The same for replies. */
 export const repliesAnnouncement = (before: number, after: number) => (after > before ? `${newReplies(after)} on Home` : undefined)
 

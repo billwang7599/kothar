@@ -2,16 +2,20 @@
 // The Inbox's Replies: what each space finished, answered in place.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { act, useState, type ComponentProps } from 'react'
+import { act, useImperativeHandle, useRef, useState, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, ExtensionInfo } from '@kothar/core/shared'
 import { ANSWER_CHARS, markdownStart } from '../../core/src/last-turn.ts'
+import { comeBack } from './chat/come-back.ts'
 import { outbox } from './chat/outbox.ts'
+import { knownCommands } from './chat/composer.tsx'
 import { useCore } from './connection.ts'
 import { draftOf, resetDraftsForTests } from './drafts.ts'
+import { EngineBlockContext } from './engine-state.tsx'
+import { askedHears } from './inbox-asked.ts'
 import { useInboxEntry } from './inbox-badge.tsx'
 import { FOLDED_MS, InboxList } from './inbox-list.tsx'
 import { wasCut } from './inbox-reply.tsx'
@@ -43,6 +47,8 @@ const finished = (name: string, minute: number, over: Partial<ChatView> = {}) =>
   chat(name, { doneAt: `2026-01-02T00:${String(minute).padStart(2, '0')}:00.000Z`, lastTurn: { asked: `Do ${name}`, answer: `**${name}** is done.` }, ...over })
 const asks = (name: string) =>
   chat(name, { status: 'waiting', items: [{ kind: 'permission', requestId: `r-${name}`, name: 'Bash', toolKind: 'shell', summary: 'ls', input: {}, outcome: 'pending' }] })
+// Where the message box over the rows writes to, so that each test's spaces have a box of their own under their answer.
+const general = chat('General', { id: 'main' })
 const needsDownload: ExtensionInfo = {
   id: 'clips', name: 'Clips', description: '', enabled: true, enabledByDefault: true, settings: [], values: {}, builtIn: false,
   setup: { status: 'needed', description: 'a video reader' }, setupNotice: { unseen: true },
@@ -92,7 +98,7 @@ const show = (node: React.ReactNode) =>
 // The main area: the list while the Inbox shows.
 const Main = (props: ComponentProps<typeof InboxList>) => (useInboxShown() ? <InboxList {...props} /> : null)
 const render = (chats: ChatView[], { extensions = [] as ExtensionInfo[], connected = true } = {}) =>
-  show(<Main loaded newSpace={() => {}} chats={chats} extensions={extensions} connected={connected} send={(m) => sent.push(m)} select={(c) => (showInbox(false), picked.push(c))} />)
+  show(<Main loaded newSpace={() => {}} chats={[...chats, general]} extensions={extensions} connected={connected} send={(m) => sent.push(m)} select={(c) => (showInbox(false), picked.push(c))} />)
 const openWith = (chats: ChatView[], options?: Parameters<typeof render>[1]) => {
   render(chats, options)
   act(() => showInbox(true))
@@ -115,8 +121,8 @@ const gone = (find: () => unknown) => vi.waitFor(() => expect(find()).toBeNull()
 test('what needs the user comes first, then replies newest first, then extensions', () => {
   openWith([finished('Older', 1), asks('Payments'), finished('Newer', 5)], { extensions: [needsDownload] })
   const heads = [...list().querySelectorAll('[data-inbox-head]')].map((h) => h.textContent)
-  expect(heads).toEqual(['Approval', 'Newer', 'Older', 'Clips'])
-  expect([...list().querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Payments', 'Replies', 'Extensions'])
+  expect(heads).toEqual(['Payments', 'Newer', 'Older', 'Clips'])
+  expect([...list().querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Needs you', 'Replies', 'Extensions'])
   // The one card an agent waits on still shows open, and no reply takes that from it.
   expect(list().textContent).toContain('Approve')
   expect(box()).toBeNull()
@@ -165,8 +171,8 @@ test('Enter sends to that space, clears its row and opens the next one with its 
   type('yes, go')
   key(box('B')!, 'Enter')
   expect(sent).toEqual([
+    { type: 'chat.send', chatId: id('B'), text: 'yes, go', draft: true, id: expect.any(String) },
     { type: 'chat.read', chatId: id('B') },
-    { type: 'chat.send', chatId: id('B'), text: 'yes, go', draft: true },
   ])
   expect(names()).toEqual(['C', 'A'])
   expect(list().querySelector('[data-inbox-folded]')!.textContent).toBe('SentB')
@@ -222,7 +228,7 @@ test('on a touch keyboard Return only adds a line, and Send sends', () => {
   key(box()!, 'Enter')
   expect(sent).toEqual([])
   press('Send', row('A')!)
-  expect(sent.at(-1)).toMatchObject({ type: 'chat.send', text: 'two lines' })
+  expect(sent[0]).toMatchObject({ type: 'chat.send', text: 'two lines' })
 })
 
 test('the box and its three buttons stay in reach: pinned as one to the Inbox’s own scroller, with nothing showing under them', () => {
@@ -316,7 +322,7 @@ test('a space that starts again while the user types keeps its row, and the repl
   expect(box('A')!.value).toBe('one more thing')
   expect(head('A').textContent).toContain('Working again')
   key(box('A')!, 'Enter')
-  expect(sent.at(-1)).toEqual({ type: 'chat.send', chatId: id('A'), text: 'one more thing', steer: true, draft: true })
+  expect(sent[0]).toEqual({ type: 'chat.send', chatId: id('A'), text: 'one more thing', steer: true, draft: true, id: expect.any(String) })
 })
 
 test('a lone reply shows open, and another arriving doesn’t close it under the user', () => {
@@ -371,9 +377,9 @@ test('a new reply is announced; one that’s cleared isn’t', () => {
   show(<InboxAnnouncer count={0} replies={1} />)
   expect(said()).toBe('1 new reply on Home')
   show(<InboxAnnouncer count={1} replies={1} />)
-  expect(said()).toBe('1 card needs you on Home')
+  expect(said()).toBe('1 thing needs you on Home')
   show(<InboxAnnouncer count={1} replies={0} />)
-  expect(said()).toBe('1 card needs you on Home')
+  expect(said()).toBe('1 thing needs you on Home')
 })
 
 // The Inbox on the window's own socket and state, as main.tsx wires them.
@@ -397,9 +403,16 @@ function live(chats: ChatView[]) {
   FakeSocket.made = []
   vi.stubGlobal('WebSocket', FakeSocket)
   function Live() {
-    const [state, setState] = useState({ ...initialState, chats })
-    const [dispatch] = useState(() => (action: Parameters<typeof reduce>[1]) => setState((s) => (action.type === 'snapshot' ? s : reduce(s, action) as typeof s)))
+    const [state, setState] = useState({ ...initialState, chats: [...chats, general] })
+    const now = useRef(state)
+    const say = useRef<(m: ClientMessage) => void>(() => {})
+    const [dispatch] = useState(() => (action: Parameters<typeof reduce>[1]) => {
+      if (action.type !== 'snapshot') setState((now.current = reduce(now.current, action) as typeof state))
+      askedHears(action, () => now.current.chats, say.current)
+      if (action.type === 'chat.refused') comeBack(action, say.current)
+    })
     const send = useCore(dispatch)
+    useImperativeHandle(say, () => send, [send])
     return <Main loaded newSpace={() => {}} chats={state.chats} extensions={[]} connected={state.connected} send={send} select={() => {}} />
   }
   show(<Live />)
@@ -413,23 +426,112 @@ function live(chats: ChatView[]) {
   return socket
 }
 
-test('offline, a reply is held and says so, its row stays gone, and it goes once when the computer is back', () => {
-  const socket = live([finished('A', 1)])
-  onLine = false
-  act(() => void window.dispatchEvent(new Event('offline')))
-  type('when you’re back')
+const sends = (socket: FakeSocket) => socket.sent.filter((m) => m.type === 'chat.send')
+const hears = async (socket: FakeSocket, message: object) => {
+  act(() => socket.onmessage?.({ data: JSON.stringify(message) }))
+  // What the core says lands with the window's next frame.
+  await act(() => new Promise<void>((done) => requestAnimationFrame(() => done())))
+}
+const end = (name: string) => row(name)?.querySelector('[data-asking]')?.textContent
+const foldedWords = () => list().querySelector('[data-inbox-folded]')?.textContent
+const online = (on: boolean) => {
+  onLine = on
+  act(() => void window.dispatchEvent(new Event(on ? 'online' : 'offline')))
+}
+
+test('a reply says Sent, and its answer is read, only once Kothar has it; the next one is open by then', async () => {
+  const socket = live([finished('A', 2), finished('B', 1)])
+  act(() => head('A').click())
+  type('And the port?')
   key(box()!, 'Enter')
-  expect(names()).toEqual([])
-  expect(list().querySelector('[data-inbox-folded]')!.textContent).toBe('Sends when you’re back onlineA')
-  const sends = () => socket.sent.filter((m) => m.type === 'chat.send')
-  expect(sends()).toEqual([])
-  expect(outbox.all().map((h) => [h.message.chatId, h.message.text])).toEqual([[id('A'), 'when you’re back']])
-  onLine = true
-  act(() => void window.dispatchEvent(new Event('online')))
-  expect(sends()).toMatchObject([{ chatId: id('A'), text: 'when you’re back' }])
+  expect(end('A')).toBe('Sending…')
+  expect(foldedWords()).toBeUndefined()
+  expect(document.activeElement).toBe(box('B'))
+  expect(socket.sent.filter((m) => m.type === 'chat.read')).toEqual([])
+  await hears(socket, { type: 'chat.accepted', chatId: id('A'), id: (sends(socket)[0] as { id: string }).id })
+  expect(names()).toEqual(['B'])
+  expect(foldedWords()).toBe('SentA')
+  expect(socket.sent.filter((m) => m.type === 'chat.read')).toEqual([{ type: 'chat.read', chatId: id('A') }])
+  expect(document.activeElement).toBe(box('B'))
 })
 
-test('with the connection to Kothar down, a reply is held for when it’s back', () => {
+test('a reply Kothar refuses keeps its row and its words, and never says Sent', async () => {
+  const socket = live([finished('A', 1)])
+  type('My long answer')
+  key(box()!, 'Enter')
+  const [message] = sends(socket) as { id: string }[]
+  await hears(socket, { type: 'chat.refused', chatId: id('A'), id: message!.id, text: 'My long answer', attachments: [], error: 'Claude Code is off.' })
+  expect(end('A')).toBeUndefined()
+  expect(foldedWords()).toBeUndefined()
+  expect(box('A')!.value).toBe('My long answer')
+  expect(row('A')!.textContent).toContain('A is done.')
+  expect(socket.sent.filter((m) => m.type === 'chat.read')).toEqual([])
+})
+
+test('offline, a reply keeps a row that says it waits, and goes once when the computer is back', async () => {
+  const socket = live([finished('A', 1)])
+  online(false)
+  type('when you’re back')
+  key(box()!, 'Enter')
+  expect(end('A')).toBe('Waiting to send')
+  expect(row('A')!.textContent).toContain('when you’re back')
+  expect(foldedWords()).toBeUndefined()
+  expect(sends(socket)).toEqual([])
+  expect(outbox.all().map((h) => [h.message.chatId, h.message.text])).toEqual([[id('A'), 'when you’re back']])
+  online(true)
+  expect(sends(socket)).toMatchObject([{ chatId: id('A'), text: 'when you’re back' }])
+  await hears(socket, { type: 'chat.accepted', chatId: id('A'), id: (sends(socket)[0] as { id: string }).id })
+  expect(names()).toEqual([])
+  expect(foldedWords()).toBe('SentA')
+})
+
+// What the message box over the rows refuses, a reply's refuses too: the row stays open, its words in it.
+const refused = (words: string, text: string) => {
+  expect(sent.filter((m) => m.type === 'chat.send')).toEqual([])
+  expect(box()!.value).toBe(text)
+  expect(draftOf(id('A'))).toBe(text)
+  expect(row('A')!.querySelector('[data-reply-note]')!.textContent).toBe(words)
+  expect(list().querySelector('[data-inbox-folded]')).toBeNull()
+}
+
+test('a command of Kothar’s own is never sent from a reply as text: /plan would reach the agent with Plan off', async () => {
+  openWith([finished('A', 1)])
+  await knownCommands.start()
+  for (const text of ['/plan paint the fence', '/plan', '/model', '/clear']) {
+    type(text)
+    key(box()!, 'Enter')
+    refused(`${text.split(' ')[0]} works in the chat’s own message box.`, text)
+  }
+  type('Paint the fence')
+  expect(row('A')!.querySelector('[data-reply-note]')!.textContent).toBe('')
+  key(box()!, 'Enter')
+  expect(sent).toContainEqual(expect.objectContaining({ type: 'chat.send', text: 'Paint the fence' }))
+})
+
+test('/plan is held back from a reply even before Kothar’s commands are loaded', () => {
+  vi.spyOn(knownCommands, 'get').mockReturnValue(undefined)
+  openWith([finished('A', 1)])
+  type('/plan paint the fence')
+  key(box()!, 'Enter')
+  refused('/plan works in the chat’s own message box.', '/plan paint the fence')
+})
+
+test('with its engine off, signed out or gone, a reply stays in its row', () => {
+  const states = { off: 'is off', signedOut: 'isn’t signed in', missing: 'isn’t installed' } as const
+  for (const state of ['off', 'signedOut', 'missing'] as const) {
+    showInbox(true)
+    show(
+      <EngineBlockContext value={() => ({ name: 'Claude Code', state })}>
+        <Main loaded newSpace={() => {}} chats={[finished('A', 1), general]} extensions={[]} connected send={(m) => sent.push(m)} select={() => {}} />
+      </EngineBlockContext>,
+    )
+    type('My long answer')
+    key(box()!, 'Enter')
+    refused(`Claude Code ${states[state]}. Your message stays here.`, 'My long answer')
+  }
+})
+
+test('with the connection to Kothar down, a reply waits in its row, as in the box over the rows', () => {
   const socket = live([finished('A', 1)])
   act(() => {
     socket.readyState = 3
@@ -437,6 +539,6 @@ test('with the connection to Kothar down, a reply is held for when it’s back',
   })
   type('still here')
   key(box()!, 'Enter')
-  expect(outbox.all().map((h) => h.message.text)).toEqual(['still here'])
-  expect(names()).toEqual([])
+  expect(outbox.all()).toEqual([])
+  refused('Can’t send until Kothar reconnects. Your message stays here.', 'still here')
 })

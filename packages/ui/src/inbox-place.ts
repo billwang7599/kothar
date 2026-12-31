@@ -1,16 +1,18 @@
 // Keeps what the user reads in the Inbox where it is as answers and cards come in around it.
 import { Component } from 'react'
+import { typesByTouch } from './layout.ts'
 
 const listNow = () => document.querySelector<HTMLElement>('[data-inbox]')
 
 /**
  * Whether the user is at other rows than this one: the keys or the pointer are on one, or they've scrolled down among
- * them. Opened by itself then, it would push what they're reading away. Read as it is now, as an answer comes in.
+ * them. Opened by itself then, it would push what they're reading away. Read as it is now, as an answer comes in. By
+ * touch there's no pointer: what was tapped last keeps :hover, and so does a row that comes to be where that was.
  */
 export function readsElsewhere(key: string) {
   const list = listNow()
   if (!list) return false
-  const at = list.querySelectorAll<HTMLElement>('[data-inbox-entry]:is(:hover, :focus-within)')
+  const at = list.querySelectorAll<HTMLElement>(`[data-inbox-entry]:is(${typesByTouch() ? '' : ':hover, '}:focus-within)`)
   return list.scrollTop > 0 || [...at].some((row) => row.dataset.inboxEntry !== key)
 }
 
@@ -24,14 +26,17 @@ function rowRead(list: HTMLElement) {
   return rows.find((row) => row.querySelector('[data-inbox-row][data-open]')) ?? (list.scrollTop > 0 ? rows[0] : undefined)
 }
 
-/** The message box is in view with unsent words: it's what stays, and the rows under it move. */
+/**
+ * The message box is in view with unsent words: it's what stays, and the rows under it move. Not while it's pinned over
+ * the answer it replies to: it stays anyway.
+ */
 const writesIn = (list: HTMLElement) => {
   const box = list.querySelector('[data-inbox-compose]')
-  return !!box && box.getBoundingClientRect().bottom > list.getBoundingClientRect().top && !!box.querySelector('textarea')?.value.trim()
+  return !!box && !(list.scrollTop > 0 && box.matches('[data-answers]')) && box.getBoundingClientRect().bottom > list.getBoundingClientRect().top && !!box.querySelector('textarea')?.value.trim()
 }
 
-/** rows: which there are, in order. */
-type HeldPlaceProps = { rows: string }
+/** rows: which there are, in order. opens: the one that opened by itself: the one read until then gave way to it. */
+type HeldPlaceProps = { rows: string; opens?: string }
 type Held = { list: HTMLElement; row: HTMLElement; top: number }
 
 /**
@@ -43,7 +48,8 @@ type Held = { list: HTMLElement; row: HTMLElement; top: number }
  */
 export class HeldPlace extends Component<HeldPlaceProps> {
   override getSnapshotBeforeUpdate(before: HeldPlaceProps): Held | null {
-    const list = before.rows === this.props.rows ? null : listNow()
+    const { rows, opens } = this.props
+    const list = before.rows === rows || (opens && opens !== before.opens) ? null : listNow()
     const row = list && !writesIn(list) ? rowRead(list) : undefined
     return list && row ? { list, row, top: row.getBoundingClientRect().top } : null
   }

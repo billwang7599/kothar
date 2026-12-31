@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage } from '@kothar/core/shared'
 import { CANT_SEND_YET } from './chat/composer.tsx'
 import { draftOf, offerDraft, resetDraftsForTests, saveDraft } from './drafts.ts'
-import { EngineBlockContext } from './engine-state.tsx'
+import { CONNECT_AI, EngineBlockContext, NeedsAiContext } from './engine-state.tsx'
 import { InboxList } from './inbox-list.tsx'
 import { forgetAsked } from './inbox-asked.ts'
 import { refusedBox, setInboxTo } from './inbox-to.ts'
@@ -297,7 +297,7 @@ test('a command of Kothar’s own is not sent as text', async () => {
 
 test('an engine that is signed out says so, and keeps the text', () => {
   show(
-    <EngineBlockContext value={() => ({ name: 'Claude Code', state: 'signed-out' }) as never}>
+    <EngineBlockContext value={() => ({ name: 'Claude Code', state: 'signedOut' })}>
       <InboxList {...props([home])} />
     </EngineBlockContext>,
   )
@@ -305,6 +305,42 @@ test('an engine that is signed out says so, and keeps the text', () => {
   key(box()!, 'Enter')
   expect(sent).toEqual([])
   expect(note()).toBe('Claude Code isn’t signed in. Your message stays here.')
+})
+
+test('with no AI it says so before anything is sent; Set up and Send both open setup, and the text stays', () => {
+  let setups = 0
+  const list = (words: string | undefined, over = {}) =>
+    show(
+      <NeedsAiContext value={{ words, setUp: () => setups++ }}>
+        <InboxList {...props([home, replied('Website')], over)} />
+      </NeedsAiContext>,
+    )
+  list(CONNECT_AI)
+  expect(note()).toBe('Connect an AI to start.')
+  act(() => button('Set up')!.click())
+  expect(setups).toBe(1)
+  type('Plan my week')
+  key(box()!, 'Enter')
+  expect(setups).toBe(2)
+  // A reply's Send does the same.
+  if (!document.querySelector('[data-reply-box]')) act(() => document.querySelector<HTMLElement>('[data-inbox-row]')!.click())
+  const reply = document.querySelector<HTMLTextAreaElement>('[data-reply-box]')!
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(reply, 'Go on')
+    reply.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  key(reply, 'Enter')
+  expect(setups).toBe(3)
+  expect(reply.value).toBe('Go on')
+  expect(texts()).toEqual([])
+  expect(box()!.value).toBe('Plan my week')
+  // Lost the connection: that's why nothing goes now. An AI connected: it goes.
+  list(CONNECT_AI, { connected: false })
+  expect(button('Set up')).toBeUndefined()
+  list(undefined)
+  expect(note()).toBe('')
+  key(box()!, 'Enter')
+  expect(texts()).toEqual([['main', 'Plan my week']])
 })
 
 test('pasted or dropped pictures are declined, with the text kept', () => {
@@ -366,7 +402,7 @@ test('a space that waits says on what, and what a message does then', () => {
   expect(says(wait('plan'))).toBe('Home is waiting on you below. This goes as your answer.')
   expect(says(wait('reconnect', true))).toBe('Home is paused. This goes now and ends the pause.')
   expect(says(wait('reconnect'))).toBe('Home is waiting for the connection. This goes now instead.')
-  expect(says({ ...wait('reconnect'), items: [{ kind: 'error', text: 'Overloaded', errorKind: 'overloaded' }] as ChatView['items'] })).toBe('Home is waiting for its AI’s service. This goes now instead.')
+  expect(says({ ...wait('reconnect'), items: [{ kind: 'error', text: 'Overloaded', errorKind: 'overloaded' }] as ChatView['items'] })).toBe('Home’s AI is having trouble. This goes now instead.')
   expect(says({ status: 'stopping', steers: true })).toBe('Home is stopping. This goes once it’s stopped.')
   // Its subagents at work, it's free itself: a message starts at once.
   render([home, space('Helper', { parentId: 'main', worker: true, status: 'running' })])
@@ -385,7 +421,7 @@ test('a message that ends a pause is said to be sent, not queued', () => {
 
 test('a lone reply opens by itself, but one that comes in while the user writes stays closed; an approval still opens', () => {
   const row = () => document.querySelector('[data-inbox-row]')!
-  render([replied('Website')])
+  render([home, replied('Website')])
   expect(document.querySelector('[data-reply-box]')).not.toBeNull()
   show(null)
   render([home])

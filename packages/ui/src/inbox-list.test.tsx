@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { ClientMessage, PanelTab } from '@kothar/core/shared'
+import type { ChatEntry, ClientMessage, PanelTab } from '@kothar/core/shared'
 import { APPROVE_FROM_INBOX, SHOW_PLAN, WAIT_TEXT } from '../../../extensions/plan/index.ts'
 import { Waits } from './chat/above-composer.tsx'
 import { PermissionPrompt } from './chat/permission.tsx'
@@ -116,10 +116,10 @@ test('answering in the Inbox resolves the chat’s card too, with one respond se
   expect(list()!.querySelector('[data-inbox-entry]')).toBeNull()
   const folded = list()!.querySelector('[data-inbox-folded]')!
   expect(folded.textContent).toContain('Approved')
-  expect(folded.closest('section')!.querySelector('h3')!.textContent).toBe('Payments')
+  expect(folded.textContent).toBe('ApprovedPayments')
   act(() => void vi.advanceTimersByTime(FOLDED_MS + 50))
   expect(list()!.querySelector('[data-inbox-folded]')).toBeNull()
-  expect(list()!.textContent).toContain('Nothing needs you.')
+  expect(list()!.querySelector('[data-inbox-rows]')).toBeNull()
 })
 
 test('answering in the chat takes the card out of the Inbox, with one respond sent', () => {
@@ -139,7 +139,7 @@ test('a waiting plan’s Inbox card has Approve beside Show plan; Approve answer
   render([a])
   act(() => showInbox(true))
   const card = list()!.querySelector<HTMLElement>('[data-inbox-entry]')!
-  expect(card.querySelector('[data-inbox-head]')!.textContent).toBe('Plan ready')
+  expect(card.querySelector('[data-inbox-line]')!.textContent).toBe('Plan ready')
   expect([...card.querySelectorAll('button')].map((b) => b.textContent?.trim()).filter((t) => t === 'Show plan' || t === 'Approve')).toEqual([
     'Show plan',
     'Approve',
@@ -159,8 +159,18 @@ test('a waiting plan’s Inbox card has Approve beside Show plan; Approve answer
   // The core ends the wait as the work starts: the card leaves the Inbox.
   render([{ ...a, status: 'running', waits: [] }])
   expect(list()!.querySelector('[data-inbox-entry]')).toBeNull()
+  expect(list()!.querySelector('[data-inbox-folded]')!.textContent).toContain('Answered')
   act(() => void vi.advanceTimersByTime(FOLDED_MS + 50))
-  expect(list()!.textContent).toContain('Nothing needs you.')
+  expect(list()!.querySelector('[data-inbox-rows]')).toBeNull()
+})
+
+test('stopped while its approval waits, a space’s card never reads Approved', () => {
+  const a = waiting('a', 'r1')
+  render([a])
+  act(() => showInbox(true))
+  render([{ ...a, status: 'stopping' }])
+  expect(list()!.querySelector('[data-inbox-folded]')!.textContent).toMatch(/^Cancelled/)
+  expect(list()!.textContent).not.toContain('Approved')
 })
 
 test('the bar above the composer leaves the Inbox-only Approve out', () => {
@@ -179,34 +189,48 @@ test('the empty state', () => {
   expect(list()!.textContent).toContain('Nothing needs you.')
 })
 
-test('empty, the Inbox says what lands there, until a card arrives', () => {
-  render([chat('a')])
+test('with nothing waiting, one line says so, and only there', () => {
+  render([{ ...chat('a'), doneAt: '2026-01-01T00:00:00.000Z', readAt: '2026-01-02T00:00:00.000Z' }])
   act(() => showInbox(true))
-  expect(list()!.querySelector('[data-inbox-empty]')!.textContent).toBe('Nothing needs you. Approvals, questions and replies from your spaces land here.')
+  expect(list()!.textContent!.match(/Nothing needs you/g)).toHaveLength(1)
+  expect(list()!.querySelector('[data-inbox-rows]')).toBeNull()
   render([waiting('a', 'r1')])
-  expect(list()!.querySelector('[data-inbox-empty]')).toBeNull()
+  expect(list()!.textContent).not.toContain('Nothing needs you')
 })
 
-test('a long space name wraps between words above its rows instead of being cut', () => {
-  render([waiting('a', 'r1')])
-  act(() => showInbox(true))
-  const heading = list()!.querySelector('section h3')!
-  expect(heading.className).not.toContain('truncate')
-  expect(heading.className).toContain('wrap-break-word')
-})
-
-test('a space’s name heads its group as the user wrote it: sans semibold, not a mono capital kicker', () => {
+test('a long space name wraps between words in its row instead of being cut', () => {
   render([waiting('a', 'r1', 'Design system with a rather long name')])
   act(() => showInbox(true))
-  const heading = list()!.querySelector<HTMLElement>('section h3')!
-  expect(heading.textContent).toBe('Design system with a rather long name')
-  expect(heading.className).not.toContain('label-k')
-  expect(heading.className).not.toMatch(/\b(uppercase|font-mono)\b/)
-  expect(heading.className).toContain('font-semibold')
-  expect(heading.className).toContain('text-text')
+  const head = list()!.querySelector('[data-inbox-head]')!
+  expect(head.textContent).toBe('Design system with a rather long name')
+  expect(head.className).not.toContain('truncate')
+  expect(head.className).toContain('wrap-break-word')
 })
 
-test('each card is one short row: who or what, one line that fills the row, and its time; the card itself waits for Enter', () => {
+test('a space with several cards has a row for each, together; what each asks is in plain words', () => {
+  const at = (minute: number, entry: object) => ({ ...entry, at: `2026-01-02T00:0${minute}:00.000Z` }) as ChatEntry
+  const two = chat('b', {
+    name: 'Billing',
+    entries: [at(1, { type: 'permission.requested', requestId: 'r2' }), at(4, { type: 'question.asked', requestId: 'q1' })],
+    status: 'waiting',
+    items: [{ kind: 'permission', ...ask('r2') }, { kind: 'question', requestId: 'q1', outcome: 'pending', questions: [{ question: 'Which style?', header: 'Style', multiSelect: false, options: [] }, { question: 'And size?', header: 'Size', multiSelect: false, options: [] }] }],
+  })
+  const plan = planWaiting('shed', 'Shed')
+  const made = { ...plan, entries: [at(2, { type: 'text' })], items: [...plan.items, { kind: 'note' as const, text: 'Plan: Tidy the shed', extension: 'plan', view: { id: 'card', key: 'k' } }] }
+  const space = chat('d', { name: 'Garden', status: 'waiting', entries: [at(3, { type: 'permission.requested', requestId: 'r3' })], items: [{ kind: 'permission', ...ask('r3'), name: 'Make a space', buttons: { allow: 'Make it', deny: 'Not now' } }] })
+  render([two, made, space])
+  act(() => showInbox(true))
+  const said = [...list()!.querySelectorAll('[data-inbox-row]')].map((r) => [r.querySelector('[data-inbox-head]')!.textContent, r.querySelector('[data-inbox-line]')!.textContent])
+  expect(said).toEqual([
+    ['Billing', 'Approve: run ls -la'],
+    ['Billing', 'Asks: Which style? (+1 more)'],
+    ['Shed', 'Plan ready: Tidy the shed'],
+    ['Garden', 'Make a space?'],
+  ])
+  expect([...list()!.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Needs you'])
+})
+
+test('each card is one short row: its space, one line that fills the row, and its time; the card itself waits for Enter', () => {
   const long = chat('b', {
     name: 'Billing',
     status: 'waiting',
@@ -216,14 +240,14 @@ test('each card is one short row: who or what, one line that fills the row, and 
   act(() => showInbox(true))
   const rows = [...list()!.querySelectorAll<HTMLButtonElement>('[data-inbox-row]')]
   expect(rows).toHaveLength(2)
-  // Who or what, then the line without the space's name (its group's heading says it), then the time.
-  expect(rows.map((r) => r.querySelector('[data-inbox-head]')!.textContent)).toEqual(['Approval', 'Approval'])
-  expect(rows[0]!.querySelector('[data-inbox-line]')!.textContent).toBe('Run ls -la')
+  // The space, then the line without its name, then the time.
+  expect(rows.map((r) => r.querySelector('[data-inbox-head]')!.textContent)).toEqual(['Website', 'Billing'])
+  expect(rows[0]!.querySelector('[data-inbox-line]')!.textContent).toBe('Approve: run ls -la')
   expect(rows[0]!.querySelector('[data-waited]')!.textContent).toBe('now')
   // One line that fills the row before its "…": cut between words, "Run cd /a/long/path" read just "Run cd…".
   const line = rows[1]!.querySelector('[data-inbox-line]')!
   expect(line.innerHTML).not.toContain('line-clamp')
-  expect(line.querySelector('[data-text="preview"]')!.textContent).toBe('Run npm run test -- --watch=false --reporter=verbose')
+  expect(line.querySelector('[data-text="preview"]')!.textContent).toBe('Approve: run npm run test -- --watch=false --reporter=verbose')
   // Closed: no card and no Approve until a row opens.
   expect(rows.every((r) => r.getAttribute('aria-expanded') === 'false')).toBe(true)
   expect(buttonIn(list()!, 'Approve')).toBeUndefined()
@@ -272,7 +296,7 @@ test('keyboard first: the first row takes focus, ↑↓ move between rows across
   press('End')
   expect(document.activeElement).toBe(rows()[2])
   // Enter on a button clicks it: the row opens to its card.
-  const plan = rows().find((r) => r.querySelector('[data-inbox-head]')!.textContent === 'Plan ready')!
+  const plan = rows().find((r) => r.querySelector('[data-inbox-head]')!.textContent === 'Payments')!
   act(() => plan.click())
   expect(plan.getAttribute('aria-expanded')).toBe('true')
   const panel = list()!.querySelector(`#${CSS.escape(plan.getAttribute('aria-controls')!)}`)!
@@ -332,11 +356,11 @@ test('the live region speaks when a card arrives, not when one leaves', () => {
   expect(region().getAttribute('aria-live')).toBe('polite')
   expect(region().textContent).toBe('')
   render([waiting('a', 'r1')])
-  expect(region().textContent).toBe('1 card needs you on Home')
+  expect(region().textContent).toBe('1 thing needs you on Home')
   render([waiting('a', 'r1'), waiting('b', 'r2')])
-  expect(region().textContent).toBe('2 cards need you on Home')
+  expect(region().textContent).toBe('2 things need you on Home')
   render([waiting('a', 'r1')])
-  expect(region().textContent).toBe('2 cards need you on Home')
+  expect(region().textContent).toBe('2 things need you on Home')
 })
 
 const view = (chats: ChatView[], Shown = InboxView) => (
@@ -365,7 +389,8 @@ test('the Inbox opened before its code is in shows its header at once, and its r
 test('Esc steps out of a field to its row, keeping what’s typed, and never leaves', async () => {
   await import('./inbox-list.tsx')
   const done = chat('esc', { doneAt: '2026-01-02T00:00:00.000Z', lastTurn: { asked: 'Do it', answer: 'Done.' } })
-  act(() => root.render(wrap(view([done]))))
+  // The message box is on another space, so its answer has a box of its own.
+  act(() => root.render(wrap(view([chat('other'), done]))))
   await vi.waitFor(() => expect(host.querySelector('[data-inbox-row]')).not.toBeNull())
   act(() => host.querySelector<HTMLElement>('[data-inbox-row]')!.click())
   const field = host.querySelector<HTMLTextAreaElement>('[data-reply-box]')!
@@ -409,7 +434,7 @@ test('a merged notification opens the Inbox when clicked; a single one opens its
 })
 
 test('a row is read aloud with one pause between its parts, never ". ," after a full stop', () => {
-  render([planWaiting('a', 'Garden planner')])
+  render([chat('a', { name: 'Garden planner', status: 'waiting', items: [{ kind: 'question', requestId: 'q1', outcome: 'pending', questions: [{ question: 'Which style?', header: 'Style', multiSelect: false, options: [] }] }] })])
   act(() => showInbox(true))
   const row = list()!.querySelector('[data-inbox-row]')!
   const spoken = row.textContent!.replace(/\s+/g, ' ')

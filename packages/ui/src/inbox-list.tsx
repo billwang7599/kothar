@@ -7,15 +7,15 @@ import { askText, askWords } from './chat/waiting-card.ts'
 import { PermissionPrompt } from './chat/permission.tsx'
 import { QuestionCard } from './chat/question.tsx'
 import { Waits } from './chat/above-composer.tsx'
+import { fresh, outbox } from './chat/outbox.ts'
 import { coveredByDialog, wantComposerFocus } from './composer-focus.ts'
-import { draftOf } from './drafts.ts'
+import { draftOf, useDraftOffers } from './drafts.ts'
 import { clearReply, INBOX_TARGET, inboxEntries, useReplies, type InboxEntry } from './inbox.ts'
-import { answeredWords, fromInSpace, INBOX_FILLS, inboxGroups, lastLine, NOTHING_WAITS, openTarget, sphereLine, sphereSpaces } from './inbox-cards.ts'
+import { answeredWords, fromInSpace, inboxGroups, lastLine, openTarget, sphereLine, sphereSpaces, whereFrom } from './inbox-cards.ts'
 import { InboxFace, LIGHTS_DOTS, light, useSphereOut } from './inbox-face.tsx'
-import { focusIn, InboxCompose, type InboxComposeProps } from './inbox-compose.tsx'
-import { forgetAsked, useAsked, type Asking } from './inbox-asked.ts'
+import { focusIn, InboxCompose, useWritesTo, type InboxComposeProps } from './inbox-compose.tsx'
+import { asked as noteAsked, askedTaken, forgetAsked, useAsked, type Asking } from './inbox-asked.ts'
 import { answerTo, replyKey, ReplyRow } from './inbox-reply.tsx'
-import { isOnline } from './online.ts'
 import { HeldPlace, readsElsewhere } from './inbox-place.ts'
 import { focusInbox, landedOnInbox } from './inbox-shown.ts'
 import { LiveTime } from './live-time.tsx'
@@ -23,7 +23,7 @@ import type { ChatView } from './state.ts'
 import { MUTED_WRAP } from './shared-classes.ts'
 import { goneWords, SetupRow, setupKey } from './inbox-extensions.tsx'
 import { InboxRowFrame } from './inbox-row.tsx'
-import { InboxWelcome, unusedFirstSpace } from './inbox-welcome.tsx'
+import { FIRST_LINE, InboxWelcome, unusedFirstSpace } from './inbox-welcome.tsx'
 import { setupCards, type SetupCard } from './setup-notice.tsx'
 
 // How long an answered card stays as one folded line before it leaves.
@@ -35,7 +35,7 @@ const FRAME_MS = 16
 type InboxListProps = InboxComposeProps & {
   // Kothar's extensions, for those with something to download.
   extensions: ExtensionInfo[]
-  /** Say which community extensions there are, while General is unused (inbox-welcome.tsx). */
+  /** Say which community extensions there are, before the first message (inbox-welcome.tsx). */
   suggest?: boolean
   /** Leaves the Inbox for this chat. */
   select: (chatId: string) => void
@@ -49,24 +49,29 @@ type Listed = { key: string; entry?: InboxEntry; reply?: Reply; card?: SetupCard
 type Folded = Listed & { words: string }
 
 /**
- * A card as its one Inbox row says it: who or what (a subagent's name, else "Approval", "Question" or the wait's own
- * words) and one line of what it's about. The space is the group's heading, so the line never repeats it.
+ * What a card asks, as its Inbox row's one line after the space's name: "Approve: run npm run deploy", "Asks: Which
+ * style?", "Plan ready: Tidy the shed". From a subagent, its name comes first. The line never repeats the space.
  */
-function rowWords(entry: InboxEntry): { head: string; line?: string } {
+function rowLine(entry: InboxEntry): string {
   const who = fromInSpace(entry)
+  return who ? `${who} · ${asksFor(entry)}` : asksFor(entry)
+}
+function asksFor(entry: InboxEntry): string {
   if (entry.kind === 'permission') {
-    const words = askWords(entry.permission, entry.chat)
-    const where = words.where === `in ${entry.chat.name}` ? undefined : words.where
-    return { head: who ?? 'Approval', line: askText({ ...words, where }) }
+    const { what, code, where } = askWords(entry.permission, entry.chat)
+    // Asked in Kothar's own words ("Make a space?"), it's the question itself.
+    if (entry.permission.buttons) return what
+    return `Approve: ${askText({ what: what[0]!.toLowerCase() + what.slice(1), code, where: where === `in ${entry.chat.name}` ? undefined : where })}`
   }
   if (entry.kind === 'question') {
     const [first, ...more] = entry.question.questions
-    const line = first?.question && (more.length ? `${first.question} (+${more.length} more)` : first.question)
-    return { head: who ?? 'Question', ...(line && { line }) }
+    return first?.question ? `Asks: ${first.question}${more.length ? ` (+${more.length} more)` : ''}` : 'Asks a question'
   }
-  if (who) return { head: who, line: entry.wait.text }
-  const line = lastLine(entry.chat)
-  return { head: entry.wait.text, ...(line && { line }) }
+  const { extension, text } = entry.wait
+  // What it waits on, as the extension's latest card in the chat names it ("Plan: Tidy the shed").
+  const card = entry.chat.items.findLast((i) => i.kind === 'note' && !!i.view && i.extension === extension)
+  const about = card?.kind === 'note' && card.text.replace(`${text.split(' ')[0]}: `, '')
+  return about ? `${text}: ${about}` : text
 }
 
 /** How long a row's card has waited, short for its time column: "now", "5m", "1h 20m", "3h", "2d". */
@@ -95,7 +100,7 @@ export function focusCard(entry: InboxEntry, wait = FIND_MS) {
 }
 
 /**
- * What the Inbox lists: every card that blocks an agent, from every space and Home, grouped by space and oldest first; then each space that finished something the user hasn't seen, newest first, answered in place; then
+ * What the Inbox lists: every card that blocks an agent, from every space, one row each, a space's together and the longest waiting first; then each space that finished something the user hasn't seen, newest first, answered in place; then
  * extensions' downloads. Each card is the same one the chat shows, so an answer here or there sends one respond and
  * both go. Over them, the sphere: each space as a dot, from the same cards and replies as the rows. Between the two, the
  * box to start something new in any space (inbox-compose.tsx).
@@ -119,23 +124,27 @@ export const InboxList = memo(function InboxList({ extensions, suggest = false, 
     ...replies.map((space) => ({ space, at: askedAt(space.id) ?? space.doneAt! })),
     ...chats.filter((c) => works(c) && !entries.some((e) => e.space.id === c.id)).map((space) => ({ space, asking: asking.get(space.id)!, at: asking.get(space.id)!.at })),
   ]
-  // What a reply sent from here says as its row goes, by its key; one cleared any other way just goes.
-  const sentWords = useRef(new Map<string, string>())
   const listed: Listed[] = [
     ...entries.map((entry) => ({ key: entry.key, entry })),
     ...answers.map((reply) => ({ key: replyKey(reply.space.id), reply })),
     ...cards.map((card) => ({ key: setupKey(card), card })),
   ]
+  // The waits the user pressed a button of here: nothing else tells how one ended.
+  const pressed = useRef(new Set<string>())
+  const answer = (key: string) => (message: ClientMessage) => {
+    if (message.type === 'extension.wait.answer') pressed.current.add(key)
+    send(message)
+  }
   const before = useRef(listed)
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
-  const keys = listed.map((l) => l.key + (l.card?.setup.status ?? '')).join('\n')
+  const keys = listed.map((l) => l.key + (l.card?.setup.status ?? l.reply?.asking?.state ?? '')).join('\n')
   useEffect(() => {
     const gone = before.current.filter((b) => !listed.some((l) => l.key === b.key))
     before.current = listed
     if (!gone.length) return
     const lines = gone.flatMap((g): Folded[] => {
-      const words = g.card ? goneWords(g.card, extensions) : g.entry ? answeredWords(g.entry, chats) : g.reply?.asking ? stoppedWords(g.reply, chats) : sentWords.current.get(g.key)
-      sentWords.current.delete(g.key)
+      const words = g.card ? goneWords(g.card, extensions) : g.entry ? answeredWords(g.entry, chats, pressed.current.has(g.key)) : g.reply?.asking && askedWords(g.reply, chats)
+      pressed.current.delete(g.key)
       return words ? [{ ...g, words }] : []
     })
     // One line for each: a card can come back and go again before its last line left.
@@ -154,32 +163,57 @@ export const InboxList = memo(function InboxList({ extensions, suggest = false, 
   // An answered card keeps its place as one line until it leaves.
   const words = new Map(folded.map((f) => [f.key, f.words]))
   const left = folded.filter((f) => !listed.some((l) => l.key === f.key))
-  const waiting = [...entries, ...left.flatMap((f) => f.entry ?? [])].sort((a, b) => a.since - b.since)
-  const groups = inboxGroups(waiting)
+  // A space's cards stand together, the one waiting longest first.
+  const waiting = inboxGroups([...entries, ...left.flatMap((f) => f.entry ?? [])].sort((a, b) => a.since - b.since)).flatMap((g) => g.entries)
   const setups = [...cards, ...left.flatMap((f) => f.card ?? [])]
   const replyRows = [...answers, ...left.flatMap((f) => f.reply ?? [])].sort((a, b) => b.at.localeCompare(a.at))
-  const shownRows = [...groups.flatMap((g) => g.entries.map((e) => e.key)), ...replyRows.map((r) => replyKey(r.space.id)), ...setups.map(setupKey)].join('\n')
+  const shownRows = [...waiting.map((e) => e.key), ...replyRows.map((r) => replyKey(r.space.id)), ...setups.map(setupKey)].join('\n')
   const spaces = sphereSpaces(chats, entries, replies)
   const sphere = useSphereOut()
-  const empty = groups.length + replyRows.length + setups.length === 0
-  const unused = groups.length + replyRows.length === 0 ? unusedFirstSpace(chats) : undefined
+  const empty = waiting.length + replyRows.length + setups.length === 0
+  const unused = waiting.length + replyRows.length === 0 ? unusedFirstSpace(chats) : undefined
   // The box holds unsent words. Read as it is now: what comes in is what draws the list, never a keystroke.
   const writing = !!draftOf(INBOX_TARGET).trim()
   // A lone card shows open until the user closes it; otherwise rows start closed. A reply never takes that from the one
   // card an agent waits on, nor an extension's from either.
   const first = entries.length ? entries : replies.length ? replies.map((r) => ({ key: replyKey(r.id) })) : cards.map((c) => ({ key: setupKey(c) }))
   const lone = useLone(first.length === 1 ? first[0]!.key : undefined, listed, (key) => !entries.length && (writing || readsElsewhere(key)))
-  const openKey = opened === undefined ? lone : opened
+  const openKey = opened === undefined ? lone : listed.some((l) => l.key === opened) ? opened : null
+  // The answer that's open, from the space the message box writes to, has no box of its own under it: that one is it. Its
+  // own holds the chat's draft, so with one it stays, and once there it isn't taken away while the row is open, unless the
+  // user turns the message box to that space, with nothing here and the cursor elsewhere.
+  const to = useWritesTo(chats, compose.groups).space?.id
+  const openReply = replies.find((r) => replyKey(r.id) === openKey)
+  const offers = useDraftOffers(openReply?.id ?? '')
+  const [boxed, setBoxed] = useState<{ id?: string; to?: string; offers?: number; own: boolean }>({ own: false })
+  if (boxed.id !== openReply?.id || boxed.to !== to || boxed.offers !== offers) {
+    const holds = !!openReply && (!!draftOf(openReply.id).trim() || (boxed.id === openReply.id && boxed.own && !!document.activeElement?.closest('[data-reply-box]')))
+    setBoxed({ id: openReply?.id, to, offers, own: openReply?.id !== to || holds })
+  }
+  const answered = openReply && !boxed.own ? openReply : undefined
   // What was asked from here is answered: it opens, if that takes nothing from the user.
   const [asked, setAsked] = useState(asking)
   // Opened by no press of theirs, so what they see stays where it is.
   const [itself, setItself] = useState<string>()
   if (asked !== asking) {
     setAsked(asking)
-    const answered = replies.find((r) => asked.has(r.id) && !asking.has(r.id))
-    if (answered && !openKey && !writing && !readsElsewhere(replyKey(answered.id))) {
-      setOpened(replyKey(answered.id))
-      setItself(replyKey(answered.id))
+    const done = replies.find((r) => asked.has(r.id) && !asking.has(r.id))
+    if (done && !openKey && !writing && !readsElsewhere(replyKey(done.id))) {
+      setOpened(replyKey(done.id))
+      setItself(replyKey(done.id))
+    }
+  }
+  // The one card that comes to need them opens too, and an answer that opened by itself gives way to it. Not one they
+  // opened, write to or are at; nor a card that was already there and is now the only one: they've seen it.
+  const needing = entries.map((e) => e.key)
+  const [needed, setNeeded] = useState(needing)
+  if (needed.join('\n') !== needing.join('\n')) {
+    setNeeded(needing)
+    const [key] = needing
+    const theirs = !!openKey && ((opened !== undefined && itself !== openKey) || (!!openReply && (!!draftOf(openReply.id).trim() || (!!answered && writing))))
+    if (key && needing.length === 1 && !needed.includes(key) && key !== openKey && !theirs && !readsElsewhere(key)) {
+      setOpened(key)
+      setItself(key)
     }
   }
   // The sphere gives its room to the first row, and takes it back after the last, but not while the user writes under it.
@@ -227,15 +261,23 @@ export const InboxList = memo(function InboxList({ extensions, suggest = false, 
     const others = replies.filter((r) => r.id !== space.id)
     const next = others[at] ?? others[0]
     const nextKey = next && replyKey(next.id)
-    if (text !== undefined) sentWords.current.set(replyKey(space.id), connected && isOnline() ? 'Sent' : 'Sends when you’re back online')
+    // Its row stays until Kothar has the message: refused, it's a reply to answer again; offline, it says it waits.
+    const id = fresh()
     flushSync(() => {
-      clear(space)
-      if (text !== undefined) send(answerTo(space, text))
+      if (text === undefined) clear(space)
+      else {
+        noteAsked(space, id, text, 'here')
+        send({ ...answerTo(space, text), id })
+      }
       setOpened(text !== undefined && nextKey ? nextKey : null)
     })
-    const row = rowAt(nextKey) ?? rows.current?.querySelector<HTMLElement>('[data-inbox-entry]')
-    if (!row) return void focusInbox()
-    row.querySelector<HTMLElement>(text !== undefined && nextKey ? '[data-reply-box]' : '[data-inbox-row]')?.focus({ preventScroll: true })
+    // An older core never says it has it.
+    if (text !== undefined && !outbox.all().some((h) => h.id === id)) flushSync(() => askedTaken(id, chats, send))
+    const row = rowAt(nextKey) ?? [...(rows.current?.querySelectorAll<HTMLElement>('[data-inbox-entry]') ?? [])].find((r) => r.dataset.inboxEntry !== replyKey(space.id))
+    if (!row) return void focusInbox(true)
+    // One without a box of its own is answered in the message box.
+    const box = text !== undefined && !!nextKey && (row.querySelector<HTMLElement>('[data-reply-box]') ?? document.querySelector<HTMLElement>('[data-answers] textarea'))
+    ;(box || row.querySelector<HTMLElement>('[data-inbox-row]'))?.focus({ preventScroll: true })
     row.scrollIntoView?.({ block: 'nearest' })
   }
   const openChat = (space: ChatView) => {
@@ -251,10 +293,16 @@ export const InboxList = memo(function InboxList({ extensions, suggest = false, 
     row?.querySelector<HTMLElement>('[data-inbox-row]')?.focus({ preventScroll: true })
     row?.scrollIntoView?.({ block: 'nearest' })
   }
-  // Said only while there's something it sets apart from: cards that wait on the user above, replies that don't below.
-  const both = groups.length > 0 && replyRows.length > 0
+  const answersThere = answered && {
+    typing: () => setOpened(replyKey(answered.id)),
+    // Its row stays, and says what's happening to it.
+    sent: ({ id }: ChatView) => {
+      setOpened(null)
+      if (id === answered.id) setItself(undefined)
+    },
+  }
   return (
-    <InboxCompose {...compose}>
+    <InboxCompose {...compose} answers={answersThere}>
       {(box, ask) => (
         <div
           ref={shown}
@@ -268,32 +316,27 @@ export const InboxList = memo(function InboxList({ extensions, suggest = false, 
         >
           {!sphere.out && <InboxFace spaces={spaces} size={roomy ? 'large' : 'small'} onPick={pick} giveUp={sphere.giveUp} />}
           {/* The sphere in words, there with or without it. Not a live region: InboxAnnouncer says what's new. */}
-          <p className={`shrink-0 pb-16 text-center text-sm text-pretty text-muted ${sphere.out ? '' : 'pt-4'}`} data-inbox-line-of-spaces>
-            {sphereLine(spaces)}
+          <p className={`shrink-0 pb-16 text-center text-pretty ${unused ? 'text-body font-semibold' : 'text-sm text-muted'} ${sphere.out ? '' : 'pt-4'}`} data-inbox-line-of-spaces>
+            {unused ? FIRST_LINE : sphereLine(spaces)}
           </p>
           {box}
-          <HeldPlace rows={shownRows} />
-          {unused && <InboxWelcome space={unused} connected={connected} ask={(text) => ask(unused, text)} extensions={extensions} suggest={suggest} />}
-          {empty ? !unused && (
-            <p className="pb-16 text-center text-sm text-pretty text-muted" data-inbox-empty>
-              {NOTHING_WAITS} {INBOX_FILLS}
-            </p>
-          ) : (
+          <HeldPlace rows={shownRows} opens={openKey && openKey === itself ? itself : undefined} />
+          {unused && <InboxWelcome connected={connected} ask={(text) => ask(unused, text)} extensions={extensions} suggest={suggest} />}
+          {!empty && (
             <div className="mx-auto flex w-full max-w-column flex-col gap-20 pb-16" ref={rows} onKeyDown={moveBetweenRows} data-inbox-rows>
-              {both && <Kicker>Needs you</Kicker>}
-              {groups.map((group) => (
-                <Group key={group.space.id} name={group.space.name}>
-                  {group.entries.map((entry) =>
+              {waiting.length > 0 && (
+                <Group name="Needs you">
+                  {waiting.map((entry) =>
                     words.has(entry.key) ? (
-                      <FoldedRow key={entry.key} id={entry.key} words={words.get(entry.key)!} from={fromInSpace(entry)} />
+                      <FoldedRow key={entry.key} id={entry.key} words={words.get(entry.key)!} from={whereFrom(entry)} />
                     ) : (
-                      <InboxRow key={entry.key} entry={entry} goTo={() => goTo(entry)} {...row(entry.key)} />
+                      <InboxRow key={entry.key} entry={entry} goTo={() => goTo(entry)} {...row(entry.key)} send={answer(entry.key)} />
                     ),
                   )}
                 </Group>
-              ))}
+              )}
               {replyRows.length > 0 && (
-                <Group name="Replies" quiet>
+                <Group name="Replies">
                   {replyRows.map((reply) => {
                     const { space } = reply
                     const key = replyKey(space.id)
@@ -302,6 +345,7 @@ export const InboxList = memo(function InboxList({ extensions, suggest = false, 
                         key={key}
                         space={space}
                         asking={reply.asking}
+                        boxed={space !== answered}
                         {...row(key)}
                         typing={() => setOpened(key)}
                         goTo={() => (reply.asking ? select(space.id) : openChat(space))}
@@ -315,7 +359,7 @@ export const InboxList = memo(function InboxList({ extensions, suggest = false, 
                 </Group>
               )}
               {setups.length > 0 && (
-                <Group name="Extensions" quiet ref={seen}>
+                <Group name="Extensions" ref={seen}>
                   {setups.map((card) => {
                     const key = setupKey(card)
                     return cards.includes(card) ? (
@@ -345,24 +389,20 @@ function useLone(lone: string | undefined, listed: Listed[], busy: (lone: string
   return open ? auto.key : null
 }
 
-/** The heading over the spaces' own, only for the cards that wait on the user. */
-const Kicker = ({ children }: { children: ReactNode }) => <p className="-mb-12 px-8 text-sm font-semibold text-muted">{children}</p>
+type GroupProps = { name: string; ref?: Ref<HTMLElement>; children: ReactNode }
 
-type GroupProps = { name: string; quiet?: boolean; ref?: Ref<HTMLElement>; children: ReactNode }
-
-/** Rows under their space's name, in the user's own case and not a mono capital kicker. quiet: replies and extensions', which nobody waits on. */
-const Group = ({ name, quiet, ref, children }: GroupProps) => (
-  <section ref={ref} aria-label={name} className="flex min-w-0 flex-col gap-4" data-inbox-group={quiet && name}>
-    <h3 className={`wrap-break-word px-8 text-pretty text-sm font-semibold ${quiet ? 'text-muted' : 'text-text'}`} data-inbox-space={quiet ? undefined : ''}>
-      {name}
-    </h3>
+/** Rows of one sort under a quiet heading, always there with them: one that came and went would move what's under it. */
+const Group = ({ name, ref, children }: GroupProps) => (
+  <section ref={ref} aria-label={name} className="flex min-w-0 flex-col gap-4" data-inbox-group={name}>
+    <h3 className="px-8 text-sm font-semibold text-muted">{name}</h3>
     <ul className="flex flex-col gap-2">{children}</ul>
   </section>
 )
 
-/** What was asked from here and went without an answer to read: the user stopped it. */
-const stoppedWords = ({ space }: Reply, chats: ChatView[]) => {
-  const now = chats.find((c) => c.id === space.id)
+/** What was asked from here and went without an answer to read: a reply Kothar has now, or one the user stopped. */
+const askedWords = ({ space, asking }: Reply, chats: ChatView[]) => {
+  const now = chats.find((c) => c.id === space.id && !c.archived)
+  if (now && asking?.state === 'sending') return 'Sent'
   return now?.status === 'idle' && now.lastTurn?.stopped ? 'Stopped' : undefined
 }
 
@@ -390,27 +430,26 @@ type RowProps = {
 }
 
 /**
- * One card as one short row (PATTERNS.md → Inbox rows): who or what, one line cut at a word, and how long it has
+ * One card as one short row (PATTERNS.md → Inbox rows): its space, one line of what it asks, and how long it has
  * waited. Enter or a click opens it to the card itself, with the agent's last words above it and Open chat under it;
  * ↑↓ move between the rows (moveBetweenRows). The first row takes focus as the Inbox shows (takeFocus).
  */
 function InboxRow({ entry, open, toggle, goTo, connected, send }: RowProps) {
-  const { head, line } = rowWords(entry)
-  // The agent's last words above the card, unless the row's line already is them.
-  const last = lastLine(entry.chat)
-  const context = last !== line ? last : undefined
+  const line = rowLine(entry)
+  // The agent's last words above the card.
+  const context = lastLine(entry.chat)
   return (
     <InboxRowFrame
       id={entry.key}
       space={entry.space.id}
-      head={head}
+      head={entry.space.name}
       line={line}
       open={open}
       toggle={toggle}
       end={
         <>
           {/* Read aloud as "Plan ready, Plan handed in. Waiting now": one pause, never ". ," after a full stop. */}
-          <span className="sr-only">{line && /[.!?…]$/.test(line) ? ' Waiting ' : ', waiting '}</span>
+          <span className="sr-only">{/[.!?…]$/.test(line) ? ' Waiting ' : ', waiting '}</span>
           <LiveTime className="shrink-0 text-xs text-faint" since={entry.since} words={waitedShort} data-waited />
         </>
       }

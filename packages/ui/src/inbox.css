@@ -90,6 +90,48 @@
   container-type: inline-size;
 }
 
+/* While it's the box to reply to the answer open under it, it stays in reach as that's scrolled: pinned to the top, on the
+   main area's own colour, which spans the room beside it. What comes into view in the rows stops below it: by their
+   margin, as with the scroller's padding the browser scrolls all the way up to bring the box itself out of it. */
+[data-answers] {
+  container-type: inline-size scroll-state;
+  position: sticky;
+  /* Counted from inside the scroller's own 16px over the sphere. */
+  top: -8px;
+  z-index: 1;
+}
+
+[data-answers]::before {
+  content: '';
+  position: absolute;
+  inset: -8px 0 0;
+  z-index: -1;
+  background: linear-gradient(var(--bg), var(--bg)) var(--glass-base, var(--bg));
+}
+
+[data-inbox]:has([data-answers]) [data-inbox-entry],
+[data-inbox]:has([data-answers]) [data-inbox-entry] :is(button, a, textarea) {
+  scroll-margin-top: 128px;
+}
+
+/* Not pinned, or in a window too short for both, it's as it always is. */
+@container not scroll-state(stuck: top) {
+  [data-answers]::before {
+    display: none;
+  }
+}
+
+@media (max-height: 279px) {
+  [data-answers] {
+    position: static;
+  }
+
+  [data-inbox]:has([data-answers]) [data-inbox-entry],
+  [data-inbox]:has([data-answers]) [data-inbox-entry] :is(button, a, textarea) {
+    scroll-margin-top: 0;
+  }
+}
+
 [data-inbox-compose] [data-hairline] textarea {
   max-height: min(12lh + 16px, var(--shown-height, 100vh) * 0.3);
 }

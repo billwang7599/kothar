@@ -99,6 +99,31 @@ test('a card whose engine used its id before counts from its own request, and fo
   expect(answeredWords(entry, [settled])).toBe('Approved')
 })
 
+test('a card that went says Approved or Answered only for that outcome', () => {
+  const words = (space: ChatView, item: object, status: ChatView['status'] = 'running') => answeredWords(inboxEntries([space], NOW)[0]!, [{ ...space, status, items: [item as never] }])
+  const approval = permissionIn('pay', 'p1', 1)
+  const said = (outcome: Permission['outcome'], status?: ChatView['status']) => words(approval, { kind: 'permission', ...ask('p1', outcome) }, status)
+  expect([said('allowed'), said('denied'), said('cancelled')]).toEqual(['Approved', 'Denied', 'Cancelled'])
+  // Stop, on a card still waiting: the row goes before the core has said how it ended.
+  expect([said('pending', 'stopping'), said('pending', 'idle')]).toEqual(['Cancelled', 'Cancelled'])
+  expect(said('pending')).toBeUndefined()
+  const question = questionIn('site', 'q1', 1)
+  const told = (outcome: string, status?: ChatView['status']) => words(question, { ...question.items[0], outcome }, status)
+  expect([told('answered'), told('skipped'), told('cancelled')]).toEqual(['Answered', 'Skipped', 'Cancelled'])
+  expect([told('pending', 'stopping'), told('pending')]).toEqual(['Cancelled', undefined])
+  // Not known at all: its messages, or its whole space, are gone.
+  for (const space of [approval, question]) {
+    expect(answeredWords(inboxEntries([space], NOW)[0]!, [{ ...space, items: [] }])).toBeUndefined()
+    expect(answeredWords(inboxEntries([space], NOW)[0]!, [])).toBeUndefined()
+  }
+  // A wait has no outcome: Answered is only for a button pressed here.
+  const plan = chat('plan3', { status: 'waiting', waits: [{ extension: 'plan', text: 'Plan ready', buttons: [] }] })
+  const wait = inboxEntries([plan], NOW)[0]!
+  expect(answeredWords(wait, [{ ...plan, status: 'running', waits: [] }], true)).toBe('Answered')
+  expect(answeredWords(wait, [{ ...plan, status: 'running', waits: [] }])).toBeUndefined()
+  expect(answeredWords(wait, [{ ...plan, status: 'stopping', waits: [] }], true)).toBeUndefined()
+})
+
 test('a wait keeps the time it was first seen', () => {
   const plan = chat('plan2', { status: 'running', waits: [{ extension: 'plan', text: 'Approve the plan? (time)', buttons: [] }] })
   expect(inboxEntries([plan], NOW)[0]!.since).toBe(NOW)
@@ -113,8 +138,8 @@ test('the count is in the accessible name', () => {
 })
 
 test('the live region speaks only when the count rises', () => {
-  expect(inboxAnnouncement(0, 1)).toBe('1 card needs you on Home')
-  expect(inboxAnnouncement(1, 3)).toBe('3 cards need you on Home')
+  expect(inboxAnnouncement(0, 1)).toBe('1 thing needs you on Home')
+  expect(inboxAnnouncement(1, 3)).toBe('3 things need you on Home')
   expect(inboxAnnouncement(3, 2)).toBeUndefined()
   expect(inboxAnnouncement(2, 2)).toBeUndefined()
   expect(repliesAnnouncement(0, 1)).toBe('1 new reply on Home')

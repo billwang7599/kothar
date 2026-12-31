@@ -1,13 +1,15 @@
 import { useCallback, useMemo, useState, type KeyboardEvent } from 'react'
 import { agoSentence, type ClientMessage } from '@kothar/core/shared'
 import { ChatImages } from './chat-image.tsx'
+import { knownCommands } from './chat/composer.tsx'
 import { ASSISTANT } from './chat/parts.tsx'
 import { replyMessage } from './chat/reply-actions.tsx'
 import { Button } from './controls.tsx'
-import { draftOf, saveDraft, saveDraftSoon } from './drafts.ts'
+import { draftOf, saveDraft, saveDraftSoon, useDraftOffers } from './drafts.ts'
 import type { Asking } from './inbox-asked.ts'
 import { replyWords } from './inbox-cards.ts'
 import { InboxRowFrame } from './inbox-row.tsx'
+import { useCannotSend } from './inbox-send.ts'
 import './inbox.css'
 import { typesByTouch } from './layout.ts'
 import { LiveTime } from './live-time.tsx'
@@ -30,7 +32,7 @@ function lineOfReply({ lastTurn = {} }: ChatView) {
 const ago = (ms: number) => agoSentence(new Date(Date.now() - ms)).replace(/^on /, '')
 
 // What a row says while its answer isn't in.
-const STATES: Record<Asking['state'], string> = { working: 'Working…', queued: 'Waiting its turn', unsent: 'Waiting to send', paused: 'Paused' }
+const STATES: Record<Asking['state'], string> = { working: 'Working…', queued: 'Waiting its turn', unsent: 'Waiting to send', paused: 'Paused', sending: 'Sending…' }
 
 /**
  * Whether the row has only the start of the answer: core cut it (last-turn.ts ANSWER_CHARS), so it ends with "…", and then
@@ -42,6 +44,8 @@ type ReplyRowProps = {
   space: ChatView
   /** Asked from the Inbox's message box and not answered yet: the row says that, and then becomes the answer. */
   asking?: Asking
+  /** It has a box of its own to answer in: not when the message box over the rows is on this space. */
+  boxed: boolean
   open: boolean
   toggle: () => void
   still?: boolean
@@ -60,8 +64,10 @@ type ReplyRowProps = {
  * Opening it doesn't mark it read: sending, Open chat and Done do. What was asked from here has the same row from the
  * moment it's sent.
  */
-export function ReplyRow({ space, asking, open, toggle, still, typing, goTo, done, reply, connected, send }: ReplyRowProps) {
+export function ReplyRow({ space, asking, boxed, open, toggle, still, typing, goTo, done, reply, connected, send }: ReplyRowProps) {
   const { asked, askedBy, answer, stopped, error } = space.lastTurn ?? {}
+  // Refused, its words are back in the draft: the box starts afresh with them.
+  const offers = useDraftOffers(space.id)
   const images = useMemo(() => ({ chatId: space.id, connected, send }), [space.id, connected, send])
   if (asking) {
     const { text, state } = asking
@@ -120,7 +126,13 @@ export function ReplyRow({ space, asking, open, toggle, still, typing, goTo, don
         </div>
       )}
       {over && <p className={MUTED_WRAP}>{over}</p>}
-      <ReplyBox space={space} typing={typing} goTo={goTo} done={done} reply={reply} />
+      {boxed ? (
+        <ReplyBox key={offers} space={space} connected={connected} typing={typing} goTo={goTo} done={done} reply={reply} />
+      ) : (
+        <div className="flex flex-wrap items-center gap-8">
+          <LeaveButtons space={space} goTo={goTo} done={done} />
+        </div>
+      )}
     </InboxRowFrame>
   )
 }
@@ -151,16 +163,35 @@ function OpenChat({ goTo }: { goTo: () => void }) {
   )
 }
 
+/** The two ways to be done with an answer without a word. */
+const LeaveButtons = ({ space, goTo, done }: Pick<ReplyRowProps, 'space' | 'goTo' | 'done'>) => (
+  <>
+    {/* Its words, not its unseen edge, line up with the answer's. */}
+    <Button variant="ghost" className="mr-auto -ml-12" onClick={goTo}>
+      {wasCut(space.lastTurn?.answer ?? '') ? 'Read the rest in chat' : 'Open chat'}
+    </Button>
+    <Button variant="ghost" onClick={done}>
+      Done
+    </Button>
+  </>
+)
+
 /**
  * Where the user answers the space. What's typed is that chat's own draft (drafts.ts): it's there when the Inbox opens
  * again, in the chat's message box after Open chat, and again if Kothar can't take the message (chat/come-back.ts).
  * Under a long answer the box and its buttons stay pinned to the Inbox's bottom (inbox.css).
  */
-function ReplyBox({ space, typing, goTo, done, reply }: Pick<ReplyRowProps, 'space' | 'typing' | 'goTo' | 'done' | 'reply'>) {
+function ReplyBox({ space, connected, typing, goTo, done, reply }: Pick<ReplyRowProps, 'space' | 'connected' | 'typing' | 'goTo' | 'done' | 'reply'>) {
   const [text, setText] = useState(() => draftOf(space.id))
+  const [note, setNote] = useState<string>()
+  const cannot = useCannotSend(connected)
+  knownCommands.use(text.startsWith('/'))
   const words = `Reply to ${space.name}`
   const submit = () => {
     if (!text.trim()) return
+    // The row and its words stay as they are. Open chat, right under it, takes them to the chat's own box.
+    const why = cannot(space, text)
+    if (why) return setNote(why)
     saveDraft(space.id, '')
     setText('')
     reply(text)
@@ -181,6 +212,7 @@ function ReplyBox({ space, typing, goTo, done, reply }: Pick<ReplyRowProps, 'spa
           }}
           onChange={(e) => {
             setText(e.target.value)
+            setNote(undefined)
             saveDraftSoon(space.id, e.target.value)
           }}
           onKeyDown={(e) => {
@@ -190,14 +222,11 @@ function ReplyBox({ space, typing, goTo, done, reply }: Pick<ReplyRowProps, 'spa
           }}
           data-reply-box
         />
+        <p role="status" className={note ? `px-12 ${MUTED_WRAP}` : 'sr-only'} data-reply-note>
+          {note}
+        </p>
         <div className="flex flex-wrap items-center gap-8">
-          {/* Its words, not its unseen edge, line up with the answer's. */}
-          <Button variant="ghost" className="mr-auto -ml-12" onClick={goTo}>
-            {wasCut(space.lastTurn?.answer ?? '') ? 'Read the rest in chat' : 'Open chat'}
-          </Button>
-          <Button variant="ghost" onClick={done}>
-            Done
-          </Button>
+          <LeaveButtons space={space} goTo={goTo} done={done} />
           <Button variant="primary" disabled={!text.trim()} onClick={submit}>
             Send
           </Button>
@@ -226,5 +255,5 @@ function overKeyboard(box: HTMLElement) {
 export const entersSend = (e: KeyboardEvent) =>
   e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (!typesByTouch() || e.metaKey || e.ctrlKey)
 
-/** The message a reply sends: into a turn that's running, as the chat's own Enter does. A refused one comes back. */
+/** The message a reply sends: into a turn that's running, as the chat's own Enter does. A refused one's words come back. */
 export const answerTo = (space: ChatView, text: string) => ({ ...replyMessage(space, text), draft: true as const })
