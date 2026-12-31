@@ -13,7 +13,8 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
 })
 
-const homeChat = home.chats![0]!
+// The first space, General, which every install starts with.
+const FIRST = 'main'
 
 async function start(saved?: object, garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-home-')))) {
   if (saved) writeFileSync(join(garage, 'settings.json'), JSON.stringify(saved))
@@ -69,40 +70,41 @@ async function start(saved?: object, garage = realpathSync(mkdtempSync(join(tmpd
   }
   const names = async (token: string) =>
     (await rpc(token, 'tools/list', {})).tools.map((t: { name: string }) => t.name).sort()
-  const homeEntries = () => kothar.core.chats().find((c) => c.id === homeChat.id)!.entries
-  // The card waiting in Home, once it's there.
+  const firstEntries = () => kothar.core.chats().find((c) => c.id === FIRST)!.entries
+  // The card waiting in General, once it's there.
   const card = async () => {
     const open = () =>
-      homeEntries().flatMap((e) =>
-        e.type === 'permission.requested' && !homeEntries().some((r) => r.type === 'permission.resolved' && r.requestId === e.requestId) ? [e] : [],
+      firstEntries().flatMap((e) =>
+        e.type === 'permission.requested' && !firstEntries().some((r) => r.type === 'permission.resolved' && r.requestId === e.requestId) ? [e] : [],
       )
     await until(() => open().length > 0)
     return open()[0]!
   }
-  const answer = (requestId: string, allow: boolean) => handle({ type: 'permission.respond', chatId: homeChat.id, requestId, allow })
-  const spaces = () => kothar.core.chats().filter((c) => c.id !== homeChat.id)
-  return { core: kothar.core, garage, sessions, state, handle, send, tool, names, homeEntries, card, answer, spaces, close }
+  const answer = (requestId: string, allow: boolean) => handle({ type: 'permission.respond', chatId: FIRST, requestId, allow })
+  const spaces = () => kothar.core.chats().filter((c) => c.id !== FIRST)
+  return { core: kothar.core, garage, sessions, state, handle, send, tool, names, firstEntries, card, answer, spaces, close }
 }
 
-it('runs Home in the scratch folder with its instructions, and makes top-level spaces with create_chat', async () => {
+it('makes top-level spaces with create_chat, from any space but not from a subagent', async () => {
   const { core, garage, sessions, send, tool, names, card, answer } = await start()
-  expect(core.chats().map((c) => c.id)).toEqual([homeChat.id])
-  const session = send(homeChat.id, 'Set up the app')
-  expect(session.options.cwd).toBe(join(garage, 'work', 'home'))
-  expect(session.options.instructions.startsWith(homeChat.instructions)).toBe(true)
+  expect(core.chats().map((c) => c.id)).toEqual([FIRST])
+  const session = send(FIRST, 'Set up the app')
+  expect(session.options.cwd).toBe(join(garage, 'work', FIRST))
   const token = session.options.kotharMcp!.token
-  expect(await names(token)).toEqual([
+  const offered = [
     'ask_user',
     'create_chat',
     'forget',
     'kothar_guide',
     'list_chats',
     'read_chat',
+    'review_subagent',
     'search_chats',
     'send_message',
     'spawn_subagent',
     'stop_chat',
-  ])
+  ]
+  expect(await names(token)).toEqual(offered)
 
   expect(await tool(token, 'create_chat', { name: 'Bad', folders: ['relative/dir'] })).toEqual({
     isError: true,
@@ -126,17 +128,11 @@ it('runs Home in the scratch folder with its instructions, and makes top-level s
   const options = { cwd: join(garage, 'work', chatId), extraDirs: [realpathSync(folder)] }
   expect(sessions.at(-1)).toMatchObject({ prompt: 'Look around', options })
   expect(JSON.parse((await tool(token, 'list_chats')).text).map((c: { id: string }) => c.id)).toEqual([chatId])
-  expect(await names(sessions.at(-1)!.options.kotharMcp!.token)).toEqual([
-    'ask_user',
-    'forget',
-    'list_chats',
-    'read_chat',
-    'review_subagent',
-    'search_chats',
-    'send_message',
-    'spawn_subagent',
-    'stop_chat',
-  ])
+  const spaceToken = sessions.at(-1)!.options.kotharMcp!.token
+  expect(await names(spaceToken)).toEqual(offered)
+  await tool(spaceToken, 'spawn_subagent', { name: 'Tidy', task: 'Tidy up' })
+  await until(() => sessions.at(-1)!.prompt?.includes('Tidy up') === true)
+  expect(await names(sessions.at(-1)!.options.kotharMcp!.token)).toEqual(['ask_user', 'forget'])
 })
 
 describe('create_chat asks the user first', () => {
@@ -145,13 +141,13 @@ describe('create_chat asks the user first', () => {
     const folder = join(t.garage, 'made', 'app')
     mkdirSync(folder, { recursive: true })
     writeFileSync(join(folder, 'notes.md'), 'hi')
-    const { token } = t.send(homeChat.id, 'Read that page').options.kotharMcp!
+    const { token } = t.send(FIRST, 'Read that page').options.kotharMcp!
     const make = (args: object = {}) => t.tool(token, 'create_chat', { name: 'App', prompt: 'Look around', folders: [folder], ...args })
     return { ...t, folder, token, make }
   }
 
   it('shows the name, every folder and file and the first message, and makes nothing until allowed', async () => {
-    const { garage, folder, make, card, answer, spaces, sessions, homeEntries } = await setup()
+    const { garage, folder, make, card, answer, spaces, sessions, firstEntries } = await setup()
     const other = join(garage, 'made', 'other')
     mkdirSync(other)
     const made = make({ name: ' My\n app ', folders: [folder, other, `${other}/../app`], files: [join(folder, 'notes.md')], engine: 'held' })
@@ -170,7 +166,7 @@ describe('create_chat asks the user first', () => {
     const { chatId } = JSON.parse((await made).text)
     expect(spaces()).toMatchObject([{ id: chatId, name: 'My app', folders: [folder, other], files: [join(folder, 'notes.md')], status: 'running' }])
     expect(sessions.at(-1)!.prompt).toBe('Look around')
-    expect(homeEntries().find((e) => e.type === 'permission.resolved')).toMatchObject({ allow: true })
+    expect(firstEntries().find((e) => e.type === 'permission.resolved')).toMatchObject({ allow: true })
   })
 
   it('makes nothing when the user says no, and tells the agent so', async () => {
@@ -182,11 +178,11 @@ describe('create_chat asks the user first', () => {
     expect(sessions).toHaveLength(1)
   })
 
-  it('makes nothing when Home is stopped while it waits, even if a yes comes as the engine winds down', async () => {
+  it('makes nothing when the space is stopped while it waits, even if a yes comes as the engine winds down', async () => {
     const quick = await setup()
     const made = quick.make()
     await quick.card()
-    quick.handle({ type: 'chat.interrupt', chatId: homeChat.id })
+    quick.handle({ type: 'chat.interrupt', chatId: FIRST })
     expect(await made).toMatchObject({ isError: true })
     expect(quick.spaces()).toEqual([])
 
@@ -194,7 +190,7 @@ describe('create_chat asks the user first', () => {
     slow.state.lateStop = true
     const late = slow.make()
     const { requestId } = await slow.card()
-    slow.handle({ type: 'chat.interrupt', chatId: homeChat.id })
+    slow.handle({ type: 'chat.interrupt', chatId: FIRST })
     slow.answer(requestId, true)
     expect(await late).toMatchObject({ isError: true })
     expect(slow.spaces()).toEqual([])
@@ -206,9 +202,9 @@ describe('create_chat asks the user first', () => {
     const { requestId } = await first.card()
     await first.close()
     await made
-    const { spaces, answer, homeEntries } = await start(undefined, first.garage)
+    const { spaces, answer, firstEntries } = await start(undefined, first.garage)
     expect(spaces()).toEqual([])
-    expect(homeEntries().some((e) => e.type === 'permission.requested' && e.requestId === requestId)).toBe(true)
+    expect(firstEntries().some((e) => e.type === 'permission.requested' && e.requestId === requestId)).toBe(true)
     expect(() => answer(requestId, true)).toThrow('No pending permission request')
     expect(spaces()).toEqual([])
   })
@@ -245,7 +241,7 @@ describe('create_chat asks the user first', () => {
   })
 
   it('refuses, without asking, a path it could not show or attach as it is', async () => {
-    const { garage, folder, make, homeEntries, spaces } = await setup()
+    const { garage, folder, make, firstEntries, spaces } = await setup()
     // The core trims a path, so this one would be asked about and its neighbour attached.
     const spaced = `${folder} `
     mkdirSync(spaced)
@@ -256,7 +252,7 @@ describe('create_chat asks the user first', () => {
     expect((await make({ files: [folder] })).text).toContain('No such file')
     expect((await make({ files: ['notes.md'] })).text).toBe('The path must be absolute: notes.md')
     expect((await make({ name: ' \n' })).text).toBe('A space needs a name')
-    expect(homeEntries().some((e) => e.type === 'permission.requested')).toBe(false)
+    expect(firstEntries().some((e) => e.type === 'permission.requested')).toBe(false)
     expect(spaces()).toEqual([])
   })
 
@@ -270,9 +266,9 @@ describe('create_chat asks the user first', () => {
     expect(spaces()).toMatchObject([{ name: 'App', folders: [], status: 'idle' }])
   })
 
-  it('goes ahead with Allow all on in Home, and with no other switch', async () => {
-    const { make, card, answer, spaces, handle, homeEntries } = await setup()
-    const set = (name: 'autoMcp' | 'allowAll') => handle({ type: 'chat.setPermission', chatId: homeChat.id, name, enabled: true })
+  it('goes ahead with Allow all on in the space that asks, and with no other switch', async () => {
+    const { make, card, answer, spaces, handle, firstEntries } = await setup()
+    const set = (name: 'autoMcp' | 'allowAll') => handle({ type: 'chat.setPermission', chatId: FIRST, name, enabled: true })
     set('autoMcp')
     const asked = make()
     answer((await card()).requestId, false)
@@ -282,53 +278,35 @@ describe('create_chat asks the user first', () => {
     await make()
     expect(spaces()).toHaveLength(1)
     // It's still on record in the chat.
-    expect(homeEntries().filter((e) => e.type === 'permission.resolved').at(-1)).toMatchObject({ allow: true, auto: true })
+    expect(firstEntries().filter((e) => e.type === 'permission.resolved').at(-1)).toMatchObject({ allow: true, auto: true })
   })
 
   it("doesn't ask for a space the user makes", async () => {
-    const { handle, folder, spaces, homeEntries } = await setup()
+    const { handle, folder, spaces, firstEntries } = await setup()
     handle({ type: 'chat.create', name: 'Mine', folders: [folder] })
     expect(spaces()).toMatchObject([{ name: 'Mine', folders: [folder] }])
-    expect(homeEntries().some((e) => e.type === 'permission.requested')).toBe(false)
+    expect(firstEntries().some((e) => e.type === 'permission.requested')).toBe(false)
   })
 })
 
-it('is always on: a saved switch from when Home could be turned off is dropped, and it can\'t be turned off', async () => {
+it('is always on: a saved switch from when it could be turned off is dropped, and it can\'t be turned off', async () => {
   const { core, garage, handle } = await start({ extensions: { home: { enabled: false } } })
-  expect(core.chats().map((c) => c.id)).toEqual([homeChat.id])
   expect(JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8')).extensions?.home?.enabled).toBeUndefined()
   const info = core.extensions().find((e) => e.id === home.id)!
-  expect(info).toMatchObject({ enabled: true, alwaysOn: true, ownsChat: true })
-  expect(() => handle({ type: 'extension.setEnabled', extensionId: home.id, enabled: false })).toThrow(
-    "Home is part of Kothar and can't be turned off",
-  )
-  handle({ type: 'extension.setEnabled', extensionId: home.id, enabled: true })
-  expect(core.chats().map((c) => c.id)).toEqual([homeChat.id])
+  expect(info).toMatchObject({ enabled: true, alwaysOn: true })
+  expect(info.ownsChat).toBeFalsy()
+  expect(() => handle({ type: 'extension.setEnabled', extensionId: home.id, enabled: false })).toThrow("Spaces and guide is part of Kothar and can't be turned off")
 })
 
-it('keeps Home\'s role editable, and sends the edit', async () => {
-  const { core, handle, send } = await start()
-  expect(core.extensions().find((e) => e.id === home.id)!.prompts).toContainEqual(
-    expect.objectContaining({ id: 'role', label: 'Home’s role', where: 'instructions' }),
-  )
-  handle({ type: 'extension.prompt.set', extensionId: home.id, promptId: 'role', text: 'You are terse.' })
-  const session = send(homeChat.id, 'Hi')
-  expect(session.options.instructions.startsWith('You are terse.')).toBe(true)
-})
-
-it('is Kothar\'s help: told to read the guide that ships with Kothar, which only Home can read', async () => {
+it('reads any space the guide that ships with Kothar', async () => {
   const { send, tool } = await start()
-  const session = send(homeChat.id, 'How do I use Kothar?')
-  expect(session.options.instructions).toContain(`read the guide with the kothar ${GUIDE_TOOL} tool`)
-  const token = session.options.kotharMcp!.token
+  const { token } = send(FIRST, 'How do I use Kothar?').options.kotharMcp!
   const guide = readFileSync(GUIDE_URL, 'utf8')
   expect(await tool(token, GUIDE_TOOL)).toEqual({ isError: false, text: guide })
   // The guide covers each part of Kothar a new user asks about.
   for (const part of ['## Home', '## Spaces', '## Memory', '## Engines and accounts', '## Extensions and the Marketplace', '## Plans', '## Subagents', '## Key shortcuts']) {
     expect(guide).toContain(part)
   }
-  expect(guide).toContain('Part of Kothar, always on: Home')
-  // A space's agents don't get the tool (see the first test's list for a space).
 })
 
 it("names every extension that comes with Kothar in the guide's Extensions section, so the guide keeps up", async () => {

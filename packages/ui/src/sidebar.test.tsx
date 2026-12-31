@@ -42,7 +42,8 @@ const chat = (change: Partial<ChatView>): ChatView => ({
   ...change,
 })
 
-const HOME = chat({ id: 'main', name: 'Home', extension: 'home', createdAt: '2025-01-01T00:00:00.000Z' })
+// An extension's own chat.
+const OWN = chat({ id: 'own', name: 'Desk', extension: 'desk', createdAt: '2025-01-01T00:00:00.000Z' })
 const SPACE = chat({ id: 's1', name: 'Kothar' })
 const WORKER = chat({ id: 'w1', name: 'Worker', parentId: 's1', worker: true, cutOff: false })
 
@@ -76,7 +77,7 @@ test('a subagent a restart left over has a ⋯ with Remove subagent on its row; 
   const sent: ClientMessage[] = []
   const more = (id: string) => container.querySelector(`[data-chat-id="${id}"]`)!.closest('[data-list-row]')!.querySelector<HTMLElement>('[data-row-action] button')
   const left = { ...WORKER, name: 'Water the beds', cutOff: true }
-  render([HOME, SPACE, left, { ...WORKER, id: 'w2', name: 'Finishing', cutOff: false }, { ...WORKER, id: 'w3', name: 'Running', status: 'running', cutOff: false }], [], (m) => sent.push(m))
+  render([OWN, SPACE, left, { ...WORKER, id: 'w2', name: 'Finishing', cutOff: false }, { ...WORKER, id: 'w3', name: 'Running', status: 'running', cutOff: false }], [], (m) => sent.push(m))
   expect(more('w2')).toBeNull()
   expect(more('w3')).toBeNull()
   const button = more('w1')!
@@ -92,27 +93,27 @@ test('a subagent a restart left over has a ⋯ with Remove subagent on its row; 
   expect(sent).toEqual([{ type: 'chat.interrupt', chatId: 'w1' }])
 })
 
-test('Home sits above the spaces, outside their section, and still selects; Home and workers get no row menu', () => {
+test('an extension’s own chat sits above the spaces, outside their section, and still selects; it and workers get no row menu', () => {
   const selected: string[] = []
-  render([SPACE, WORKER, HOME], selected)
+  render([SPACE, WORKER, OWN], selected)
   expect(container.querySelector('#spaces-label')?.textContent).toBe('spaces')
   expect(names(spaces())).toEqual(['Kothar', 'Worker'])
-  const home = rowOf('Home')
-  expect(spaces().contains(home)).toBe(false)
-  expect(home.compareDocumentPosition(spaces()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(home.querySelector('svg')).not.toBeNull()
-  expect(container.querySelector('[aria-label="More for Home"]')).toBeNull()
+  const own = rowOf('Desk')
+  expect(spaces().contains(own)).toBe(false)
+  expect(own.compareDocumentPosition(spaces()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(container.querySelector('[aria-label="More for Desk"]')).toBeNull()
   expect(container.querySelector('[aria-label="More for Kothar"]')).not.toBeNull()
   expect(container.querySelector('[aria-label="More for Worker"]')).toBeNull()
-  act(() => home.click())
-  expect(selected).toEqual(['main'])
+  act(() => own.click())
+  expect(selected).toEqual(['own'])
 })
 
-test('with Home off, only the spaces show', () => {
-  render([SPACE, WORKER])
-  expect(rowOf('Home')).toBeUndefined()
-  expect(names(spaces())).toEqual(['Kothar', 'Worker'])
+test('General is a space like the rest: among them, with a dot and the same Actions', () => {
+  render([{ ...SPACE, order: 1 }, WORKER, chat({ id: 'main', name: 'General', order: 0 })])
+  expect(names(spaces())).toEqual(['General', 'Kothar', 'Worker'])
   expect(names(container)).toEqual(names(spaces()))
+  expect(rowOf('General').querySelector('svg')).toBeNull()
+  expect(container.querySelector('[aria-label="More for General"]')).not.toBeNull()
 })
 
 function Sidebar({ connected }: { connected: boolean }) {
@@ -175,7 +176,7 @@ const PANELS: PanelTab[] = [
 ]
 
 // The sidebar as main.tsx puts it together: the icon row, with the launchers, then the chats, then the footer.
-function WithLaunchers({ chats = [SPACE, HOME], panels = PANELS }: { chats?: ChatView[]; panels?: PanelTab[] }) {
+function WithLaunchers({ chats = [SPACE, OWN], panels = PANELS }: { chats?: ChatView[]; panels?: PanelTab[] }) {
   return (
     <LeftSidebar
       panels={panels}
@@ -202,7 +203,7 @@ function renderLaunchers(props: Parameters<typeof WithLaunchers>[0] = {}) {
 const launcherIcon = (label: string) => container.querySelector<HTMLButtonElement>(`header button[aria-label="${label}"]`)
 const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 
-test('launchers are labelled rows at the top, a hairline, then Home, then the spaces; they open their popup', () => {
+test('launchers are labelled rows at the top, a hairline, then an extension’s own chat, then the spaces; they open their popup', () => {
   localStorage.clear()
   reloadSides()
   openPopup(null)
@@ -212,15 +213,15 @@ test('launchers are labelled rows at the top, a hairline, then Home, then the sp
   const notes = rowNamed('Notes')
   const artifacts = rowNamed('Artifacts')
   // No tab bar (Spaces is the only tab); the launchers are rows with their names, first in the list (the Inbox first of
-  // them), then one hairline, then Home (the overall space), then the Spaces heading.
+  // them), then one hairline, then the extension's own chat, then the Spaces heading.
   expect(container.querySelector('header [role="toolbar"]')).toBeNull()
   expect([...container.querySelectorAll('[data-launcher-rows] [data-launcher-name]')].map((n) => n.textContent)).toEqual(['Home', 'Notes', 'Artifacts'])
   const rules = container.querySelectorAll('[data-home-rule]')
   expect(rules).toHaveLength(1)
   expect(rules[0]!.getAttribute('role')).toBe('separator')
   expect(follows(artifacts, rules[0]!)).toBe(true)
-  expect(follows(rules[0]!, rowOf('Home'))).toBe(true)
-  expect(follows(rowOf('Home'), container.querySelector('#spaces-label')!)).toBe(true)
+  expect(follows(rules[0]!, rowOf('Desk'))).toBe(true)
+  expect(follows(rowOf('Desk'), container.querySelector('#spaces-label')!)).toBe(true)
   // Nothing sits above the launchers.
   const nav = container.querySelector('nav')!
   expect([...nav.querySelectorAll('button, [role="separator"], h2')][0]).toBe(inbox)
@@ -235,7 +236,7 @@ test('launchers are labelled rows at the top, a hairline, then Home, then the sp
   openPopup(null)
 })
 
-test('with Home off, the launchers lead straight into the spaces: no hairline left dangling', () => {
+test('with no extension’s own chat, the launchers lead straight into the spaces: no hairline left dangling', () => {
   localStorage.clear()
   reloadSides()
   renderLaunchers({ chats: [SPACE] })
@@ -244,7 +245,7 @@ test('with Home off, the launchers lead straight into the spaces: no hairline le
   expect(container.querySelector('[role="separator"]')).toBeNull()
 })
 
-test('with every other launcher hidden, the Inbox stays first, then the hairline, then Home', () => {
+test('with every other launcher hidden, Home stays first, then the hairline, then an extension’s own chat', () => {
   localStorage.clear()
   reloadSides()
   renderLaunchers({ panels: [] })
@@ -253,5 +254,5 @@ test('with every other launcher hidden, the Inbox stays first, then the hairline
   const [first, rule, home] = [...nav.querySelectorAll('button, [role="separator"], h2')]
   expect(first!.getAttribute('aria-label')).toBe('Home')
   expect(rule!.hasAttribute('data-home-rule')).toBe(true)
-  expect(home).toBe(rowOf('Home'))
+  expect(home).toBe(rowOf('Desk'))
 })

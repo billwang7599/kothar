@@ -659,9 +659,11 @@ export type ChatInfo = PermissionSwitches & {
   model?: string
   thinking?: ThinkingLevel
   workDir?: string
-  // Other chats have worked in workDir too (extensions' chats, before 0.6.4), so it isn't removed with this one.
+  // Other chats have worked in workDir too (extensions' chats, in 0.6.3 and before), so it isn't removed with this one.
   workDirShared?: true
   worktrees?: Record<string, Worktree>
+  // General, just made from the Home chat (home-to-space.ts): what's still to do.
+  upgrade?: { role?: true; top?: true }
   // Spaces only: each worker's own branches, by worker id, while they run and until their changes are reviewed.
   workerBranches?: Record<string, WorkerBranch>
   // Spaces only: a shell script run in each worktree made for a worker, before its first turn (npm ci, copying .env).

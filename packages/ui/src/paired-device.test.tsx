@@ -314,7 +314,7 @@ describe('a space’s folders', () => {
     const both = (
       <>
         <ChatHeader chat={none} line={[none]} chats={[none]} items={[]} workFolder={{ defaultPath: '/w', canSandbox: true }} engineOff={false} send={(m) => send(m)} openSettings={() => {}} sidebarOpen toggleSidebar={() => {}} contextOpen={false} toggleContext={() => {}} connected />
-        <EmptyChat chatId="c1" name="Payments" home={false} connected />
+        <EmptyChat name="Payments" />
       </>
     )
     await as(true, both)

@@ -161,6 +161,7 @@ export async function startCore(
       defaultEngine,
       machine,
       extensions,
+      firstSpace: true,
       brokenExtensions,
       community,
       ...(home && { home }),

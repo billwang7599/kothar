@@ -106,9 +106,8 @@ it("keeps the Marketplace's Tools section and each server's own switch, after MC
   expect(t.replies.filter((r) => 'error' in r)).toEqual([])
 })
 
-it('a fresh install has Home, the built-in assistant, with its chat, and no way to turn it off', async () => {
+it('a fresh install has one space, General, and the tools to make more can\'t be turned off', async () => {
   const t = await start()
-  expect(t.core.chats().filter((c) => c.extension === 'home').map((c) => c.id)).toEqual(['main'])
+  expect(t.core.chats().map(({ id, name, extension }) => ({ id, name, extension }))).toEqual([{ id: 'main', name: 'General', extension: undefined }])
   expect(() => t.core.handle({ type: 'extension.setEnabled', extensionId: 'home', enabled: false }, () => {})).toThrow("can't be turned off")
-  expect(t.core.chats().some((c) => c.id === 'main')).toBe(true)
 })

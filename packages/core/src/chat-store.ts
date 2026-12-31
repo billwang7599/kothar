@@ -3,6 +3,7 @@
 // settings-file.ts's.
 import { appendFileSync, closeSync, existsSync, fstatSync, ftruncateSync, mkdirSync, openSync, readdirSync, readFileSync, truncateSync, writeFileSync, writeSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { isOldHome, withKept, withoutKept } from './home-to-space.ts'
 import type { LogsAhead } from './logs-ahead.ts'
 import { withoutBidiControls, type ChatEntry, type ChatInfo } from './shared.ts'
 import { writeFileLater } from './safe-save.ts'
@@ -17,7 +18,7 @@ export const saveChatFile = (dir: string, info: ChatInfo, later?: { landed: () =
   const done = doing('saving a chat', info.id)
   try {
     const file = join(dir, 'chat.json')
-    const text = JSON.stringify(info, null, 2) + '\n'
+    const text = JSON.stringify(withKept(info), null, 2) + '\n'
     if (later) writeFileLater(file, text, later)
     else writeFileAtomic(file, text)
   } finally {
@@ -78,14 +79,16 @@ export const storedChatIds = (chatsDir: string) =>
  * whose name and extension are its declaration's and which keeps no folders or files. resave says chat.json should be
  * written again: it's new, an extension's, or in an older form. away is the extension a chat.json says owns the chat
  * when no extension declares it now (uninstalled, or turned off and so not loaded): the chat is that extension's, and
- * waits for it. logs: those read before the core opened; the log is read here when it isn't among them.
+ * waits for it. logs: those read before the core opened; the log is read here when it isn't among them. asSpace: the
+ * Home chat's chat.json as an ordinary space's (home-to-space.ts), used when no extension declares it.
  */
-export const readChat = (dir: string, fallback: ChatInfo, declared?: { name: string; extension: string }, logs?: LogsAhead) => {
+export const readChat = (dir: string, fallback: ChatInfo, declared?: { name: string; extension: string }, logs?: LogsAhead, asSpace?: (raw: Record<string, unknown>) => Record<string, unknown>) => {
   mkdirSync(dir, { recursive: true })
   const file = join(dir, 'chat.json')
   const read: unknown = readJsonFile(file)
   if (!isRecord(read)) throw new Error(`${file} is damaged (it doesn't hold a chat's info)`)
-  const raw: Record<string, any> = read
+  const oldHome = !declared && !!asSpace && isOldHome(dir, fallback.id, read)
+  const raw: Record<string, any> = withoutKept(oldHome ? asSpace(read) : read)
   // context: the per-chat on/off switches of the Context tab, gone with it; everything is on, and chat.json is written
   // again without them.
   const { context, title, parentId, extension, mayMessage, ...saved } = raw
@@ -102,7 +105,7 @@ export const readChat = (dir: string, fallback: ChatInfo, declared?: { name: str
   // A name saved before Kothar took out text-direction controls shows as typed, not reversed (shared.ts).
   if (typeof info.name === 'string') info.name = withoutBidiControls(info.name)
   const entries = logs?.take(dir) ?? readLog(logFileOf(dir))
-  const resave = !existsSync(file) || !!declared || (parentId !== undefined && !info.parentId) || context !== undefined
+  const resave = !existsSync(file) || oldHome || !!declared || (parentId !== undefined && !info.parentId) || context !== undefined
   const away = !declared && typeof extension === 'string' && extension ? extension : undefined
   return { info, entries, resave, ...(away && { away }) }
 }

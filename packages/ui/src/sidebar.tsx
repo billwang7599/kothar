@@ -43,7 +43,7 @@ export function statusWords(status: ChatStatus, unread = false) {
 /** A folded row shows the busiest status among the workers it hides. */
 const BUSIEST: ChatStatus[] = ['waiting', 'stopping', 'running', 'idle']
 // Each level puts a worker's dot under its parent's name; deeper levels stop there, so a long chain of workers never
-// pushes the row sideways. A top row's dot sits in the 16 px icon column the launchers, Home and New space share, and its
+// pushes the row sideways. A top row's dot sits in the 16 px icon column the launchers and New space share, and its
 // name starts where theirs do (UI-11): the column's 16 px, then the 8 px gap. Each level is that 24 px further in, less
 // the dot's 4 px inset, so the dot's left edge meets the parent's name.
 const INDENTS = ['pl-8', 'pl-28', 'pl-52', 'pl-76']
@@ -131,7 +131,7 @@ type RowProps = {
   selected: boolean
   // Shown as the chat's status while a worker below it waits for approval, since the user answers it here.
   status: ChatStatus
-  // Bold: a space or Home whose own lead finished a turn the user hasn't seen.
+  // Bold: a space whose own lead finished a turn the user hasn't seen.
   unread: boolean
   // In the sidebar list, rows keep room for the fold and ⋯ when the sidebar is wide. The group popup sizes itself to its
   // rows, so there they don't.
@@ -174,7 +174,6 @@ function ChatRow(props: RowProps) {
   const highlight = selected ? ROW_SELECTED : unread ? `text-text ${ROW_GLIDE}` : `text-muted hover:text-text ${ROW_GLIDE}`
   const words = statusWords(status, unread)
   const described = `${title} · ${engine}${chat.worker ? ' (subagent)' : ''}${words ? ` · ${words}` : ''}${menu && actionKeys ? ` · Actions: ${actionKeys}` : ''}`
-  const home = chat.extension === 'home'
   // Dragged, the space (with its subagents' rows) lifts and follows the pointer while the rows it passes slide out of
   // its way, the same as every list (reorder.ts, INTERACTIONS.md [19]). Dropped into another group (or Pinned), it's
   // drawn anew there: the old row, leaving with the lift it had when let go, goes at once and unseen, since the rows that
@@ -187,7 +186,7 @@ function ChatRow(props: RowProps) {
       {rename?.active ? (
         // The name turns into its field where it stood, the dot kept, so nothing else in the row moves.
         <span className={`flex h-control min-w-0 flex-1 items-center gap-8 pr-2 ${INDENTS[Math.min(depth, INDENTS.length - 1)]}`} data-renaming={chat.id}>
-          {home ? <HomeMark dot={dotOf(status, unread)} /> : <span aria-hidden className={`size-7 shrink-0 rounded-full ${DOT_IN_COLUMN} ${dotOf(status, unread)}`} />}
+          <span aria-hidden className={`size-7 shrink-0 rounded-full ${DOT_IN_COLUMN} ${dotOf(status, unread)}`} />
           <NameField
             label={`Rename ${chat.name}`}
             initial={chat.name}
@@ -218,12 +217,8 @@ function ChatRow(props: RowProps) {
             ? renameKeys<HTMLButtonElement>(rename.start, reorder?.drags ? reorder.mover.onKeyDown(reorder.space) : undefined, true)
             : reorder?.drags && { onKeyDown: reorder.mover.onKeyDown(reorder.space) })}
         >
-          {/* The status dot in the icon column; Home's house fills that column, so its dot sits on the house's corner. */}
-          {home ? (
-            <HomeMark dot={dotOf(status, unread)} status={status} stop={roving?.ref} />
-          ) : (
-            <span ref={roving?.ref} aria-hidden className={`size-7 shrink-0 rounded-full ${DOT_IN_COLUMN} ${dotOf(status, unread)}`} data-status={status} />
-          )}
+          {/* The status dot, in the icon column. */}
+          <span ref={roving?.ref} aria-hidden className={`size-7 shrink-0 rounded-full ${DOT_IN_COLUMN} ${dotOf(status, unread)}`} data-status={status} />
           {/* The name takes the rest of the row and keeps a few letters. An Arabic or Hebrew one reads from its own side
               (dir), so it's cut at its end too, and stays beside the dot like the rest. */}
           <span
@@ -303,20 +298,6 @@ function RowShell({ className, animate, reorder, peeking, children, style, ...tr
   )
 }
 
-/**
- * Home's mark: the shared house icon (16 px, as Inbox's beside it) in the icon column, with its status dot on the house's
- * top-right corner, so the dot never pushes the name off the column every other row's starts at (UI-11).
- */
-function HomeMark({ dot, status, stop }: { dot: string; status?: ChatStatus; stop?: (el: HTMLElement | null) => () => void }) {
-  return (
-    <span ref={stop} aria-hidden className="relative flex shrink-0" data-home-mark>
-      <Icon icon="home" />
-      {/* Kept when idle (an empty slot, as every row's), so the house never shifts when Home starts or stops. */}
-      <span className={`absolute -top-1 -right-2 size-7 shrink-0 rounded-full ${dot}`} data-status={status} />
-    </span>
-  )
-}
-
 /** What the New space dialog is asked for. Renaming a space happens in place in the sidebar (name-field.tsx). */
 export type NameRequest = { kind: 'new'; forInbox?: true }
 
@@ -333,7 +314,7 @@ type SidebarProps = {
   newSpaceKeys?: Binding | null
   // The user's groups of spaces, top to bottom (groups.json).
   groups?: SpaceGroup[]
-  // The launchers (left-sidebar.tsx), first, above Home (a hairline between them).
+  // The launchers (left-sidebar.tsx), first, above extensions' own chats (a hairline between them).
   launchers?: ReactNode
   // The engines, so a row names its chat's engine ("Claude Code"), not its id.
   engines?: Pick<EngineInfo, 'id' | 'name'>[]
@@ -361,7 +342,7 @@ export function ChatNav({
   const reduce = !!useReducedMotionConfig()
   const list = useRef<HTMLElement>(null)
   const order = [...groups.map((g) => `group:${g.id}`), ...tree.active.map((r) => r.chat.id)]
-  // Extension chats (Home) sort first; they sit above the spaces, apart from them.
+  // Extensions' own chats sort first; they sit above the spaces, apart from them.
   const firstSpace = tree.active.findIndex((r) => r.depth === 0 && !r.chat.extension)
   const split = firstSpace < 0 ? tree.active.length : firstSpace
   const folded = useFoldedChats()
@@ -651,8 +632,8 @@ export function ChatNav({
       {/* One hover wash for the whole list, gliding from row to row (the launchers have their own). */}
       <HoverGlide />
       {launchers}
-      {/* Home covers every space, so a hairline sets it apart from the launchers above it. Only between the two: with
-          either gone (Home off, or every launcher hidden), the list starts on what's left, with no line dangling. */}
+      {/* A hairline sets extensions' own chats apart from the launchers above them. Only between the two: with either
+          gone, the list starts on what's left, with no line dangling. */}
       <AnimatePresence initial={false} presenceAffectsLayout={false}>
         {launchers && split > 0 && (
           <m.div key="home-rule" role="separator" data-home-rule className="mx-8 my-12 h-px shrink-0 bg-border" {...MOTION.fade} />
@@ -743,7 +724,7 @@ export function ChatNav({
 }
 
 /**
- * The sidebar list's keys (UI-09), Apple and Raycast style: ↑/↓ move between its rows (launchers, Home, groups, spaces,
+ * The sidebar list's keys (UI-09), Apple and Raycast style: ↑/↓ move between its rows (launchers, groups, spaces,
  * New space), Home and End to its ends, → and ← show and hide a row's subagents or a group's spaces, and ⌘K (the
  * Actions keys), the context-menu key or ⇧F10 open the row's Actions, the same list its ⋯ opens. Enter opens the row,
  * as a button does. ⌥↑ / ⌥↓ (moving a row) and F2 (renaming it) are the row's own, handled before this.
@@ -759,7 +740,7 @@ function listKeys(e: KeyboardEvent<HTMLElement>) {
   const actions = actionFor(e.nativeEvent, { actions: () => {} }) === 'actions'
   if (actions || e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey)) {
     const more = box?.querySelector<HTMLElement>('[data-row-action] button')
-    // A row with no Actions (Home, a launcher) leaves ⌘K to the chat's.
+    // A row with no Actions (a launcher) leaves ⌘K to the chat's.
     if (!more) return
     e.preventDefault()
     e.stopPropagation()

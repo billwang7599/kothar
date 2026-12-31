@@ -182,9 +182,10 @@ describe('space order', () => {
     expect(stepSpace(chats, 'old', -1)).toBe('b')
   })
 
-  test('numbers count the same entries', () => {
-    expect(nthSpace(chats, 1)).toBe('main')
-    expect(nthSpace(chats, 3)).toBe('a')
+  test('numbers count the same entries, General left out wherever it stands', () => {
+    expect(nthSpace(chats, 1)).toBe('p')
+    expect(nthSpace(chats, 2)).toBe('a')
+    expect(nthSpace(chats.map((c) => (c === HOME ? chat({ id: 'main', order: 0.5 }) : c)), 3)).toBe('b')
     expect(nthSpace(chats, 9)).toBeUndefined()
   })
 })

@@ -77,7 +77,7 @@ import { openConnectivity } from './connectivity.ts'
 import { openFolderAccess, realOr } from './folder-access.ts'
 import { openFileLinks } from './file-links.ts'
 import { keepPictures, PICTURES_DIR } from './chat-pictures.ts'
-import { openCheckouts } from './checkouts.ts'
+import { openCheckouts, SCRATCH_FOLDER } from './checkouts.ts'
 import { openSubagentReview } from './subagent-review.ts'
 import { openFolderCopies } from './folder-copies.ts'
 import { placeAccess, placesOf } from './folder-modes.ts'
@@ -196,6 +196,8 @@ function assembleCore(options: {
   adapters: Adapter[]
   defaultEngine: string
   machine: Machine
+  // Makes the first space, General, in a main folder with no chats (startCore).
+  firstSpace?: boolean
   extensions?: Extension[]
   brokenExtensions?: { id: string; loadError: string }[]
   // Extensions installed in the garage from the marketplace or a folder; see loadCommunityExtensions.
@@ -813,7 +815,7 @@ function assembleCore(options: {
     now,
     chainOf,
     terminalRoots,
-    extensionWorkDir: () => join(chosenWorkFolder(), 'home'),
+    extensionWorkDir: () => join(chosenWorkFolder(), SCRATCH_FOLDER),
     openTerminalAt,
     show,
     editor: () => ({ choice: settings.editor, command: settings.editorCommand }),
@@ -1097,11 +1099,12 @@ function assembleCore(options: {
   const panelHolds = openPanelHolds()
   const unsentText = openUnsentText()
 
-  const { loadAll, awayChats, leftOut, startupProblems, damagedSpaces, reopenSpace, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat } = openChatLifecycle({
+  const { loadAll, awayChats, leftOut, startupProblems, damagedSpaces, reopenSpace, settleFirstSpace, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat } = openChatLifecycle({
     keepUsage,
     spaceCreated: (chat) => upgrades.spaceCreated(chat.dir),
     chats,
     chatsDir,
+    settings,
     ...(options.logs && { logs: options.logs }),
     home,
     now,
@@ -1376,7 +1379,7 @@ function assembleCore(options: {
   // A space keeps the folder it got first, so changing the setting moves only new spaces.
   const workDirOf = (chat: Chat) => {
     const space = spaceChatOf(chat)
-    if (space.info.extension) return join(chosenWorkFolder(), 'home')
+    if (space.info.extension) return join(chosenWorkFolder(), SCRATCH_FOLDER)
     if (!space.info.workDir) updateChat(space, { workDir: join(chosenWorkFolder(), space.info.id) })
     return space.info.workDir!
   }
@@ -1861,6 +1864,8 @@ function assembleCore(options: {
     },
     noteSetup,
   })
+
+  settleFirstSpace(options.firstSpace === true)
 
   for (const extension of extensions.filter(isOn)) void checkSetup(extension)
 

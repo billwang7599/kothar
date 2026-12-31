@@ -234,9 +234,9 @@ describe('chats', () => {
     expect(chatOf(t.core, 'main')?.parentId).toBeUndefined()
     t.handle({ type: 'chat.send', chatId: 'main', text: 'hi' })
     await until(() => statusOf(t.core, 'main') === 'idle')
-    expect(t.calls[0]?.options.cwd).toBe(join(t.garage, 'work', 'home'))
+    expect(t.calls[0]?.options.cwd).toBe(join(t.garage, 'work', 'scratch'))
     expect(t.calls[0]?.options.instructions.split('\n\n')[0]).toBe(MAIN.instructions)
-    expect(statSync(join(t.garage, 'work', 'home')).isDirectory()).toBe(true)
+    expect(statSync(join(t.garage, 'work', 'scratch')).isDirectory()).toBe(true)
     const log = readFileSync(join(t.garage, 'chats', 'main', 'log.jsonl'), 'utf8')
     expect(log.trim().split('\n')).toHaveLength(4)
 
@@ -266,7 +266,7 @@ describe('chats', () => {
     expect(existsSync(join(garage, 'chats', 'main', 'AGENTS.md'))).toBe(false)
     t.handle({ type: 'chat.send', chatId: 'main', text: 'hi' })
     await until(() => statusOf(t.core, 'main') === 'idle')
-    expect(t.calls[0]?.options.cwd).toBe(join(garage, 'work', 'home'))
+    expect(t.calls[0]?.options.cwd).toBe(join(garage, 'work', 'scratch'))
     expect(t.calls[0]?.options).not.toHaveProperty('extraDirs')
   })
 
@@ -1016,15 +1016,15 @@ describe('work folder', () => {
     expect((await sessionOf(t, later.id)).cwd).toBe(join(moved, later.id))
   })
 
-  it("runs an extension's chat and its subagents in <work>/home, and a space's subagents in the space's folder", async () => {
+  it("runs an extension's chat and its subagents in <work>/scratch, and a space's subagents in the space's folder", async () => {
     const first = setup(textScript)
     const space = createChat(first, { name: 'Space' })
     first.core.close()
     saveWorker(first.garage, 'homesub', 'main')
     saveWorker(first.garage, 'spacesub', space.id)
     const t = setup(textScript, first.garage)
-    const home = join(workOf(t), 'home')
-    for (const [chatId, dir] of [['main', home], ['homesub', home], ['spacesub', join(workOf(t), space.id)]]) {
+    const scratch = join(workOf(t), 'scratch')
+    for (const [chatId, dir] of [['main', scratch], ['homesub', scratch], ['spacesub', join(workOf(t), space.id)]]) {
       expect(await sessionOf(t, chatId!)).toMatchObject({ cwd: dir, sandbox: { writable: [dir] } })
     }
     expect(chatOf(t.core, 'main')).not.toHaveProperty('workDir')
@@ -1050,7 +1050,7 @@ describe('work folder', () => {
     core.handle({ type: 'chat.setPermission', chatId: 'main', name: 'editAnywhere', enabled: true }, () => {})
     send()
     await until(() => statusOf(core, 'main') === 'idle')
-    expect(calls[0]?.options.cwd).toBe(join(workOf(t), 'home'))
+    expect(calls[0]?.options.cwd).toBe(join(workOf(t), 'scratch'))
     expect(calls[0]?.options).not.toHaveProperty('sandbox')
     expect(calls[0]?.options.instructions).not.toContain(WRITE_RULES)
   })
@@ -1271,7 +1271,7 @@ describe('edits', () => {
 
   it('allows an edit inside the work folder at once, logged as automatic, relative paths too', async () => {
     const garage = tempDir()
-    const home = join(garage, 'work', 'home')
+    const home = join(garage, 'work', 'scratch')
     const t = await run(garage, [join(home, 'src', 'a.ts'), 'notes.md'])
     expect(statusOf(t.core, 'main')).toBe('idle')
     expect(resolved(t).map((e) => [e.allow, e.auto])).toEqual([[true, true], [true, true]])
@@ -1281,7 +1281,7 @@ describe('edits', () => {
 
   it('denies an edit outside the work folder, through .. or a symlink too, and tells the engine why', async () => {
     const garage = tempDir()
-    const home = join(garage, 'work', 'home')
+    const home = join(garage, 'work', 'scratch')
     const outside = tempDir()
     mkdirSync(home, { recursive: true })
     symlinkSync(outside, join(home, 'link'))
@@ -3392,7 +3392,7 @@ describe('history', () => {
     expect(prompt.length).toBeLessThan(WINDOW_MAX_CHARS + 500)
     expect(prompt).not.toMatch(/^\d+\+\d+\|/m)
     expect(prompt.endsWith('New message from the user:\n\nnext')).toBe(true)
-    expect(t.calls[0]?.options.instructions).toBe([MAIN.instructions, rulesOf(t, 'home'), FILE_RULES, PROCESS_RULES, BROWSER_LAUNCH_RULES].join('\n\n'))
+    expect(t.calls[0]?.options.instructions).toBe([MAIN.instructions, rulesOf(t, 'scratch'), FILE_RULES, PROCESS_RULES, BROWSER_LAUNCH_RULES].join('\n\n'))
     expect(readFileSync(join(garage, 'chats', 'main', 'summaries.jsonl'), 'utf8')).toBe(
       '{"id":0,"n":1,"text":"old","at":"x"}\n',
     )
@@ -3422,7 +3422,7 @@ describe('history', () => {
     await until(() => statusOf(t.core, 'main') === 'idle')
     expect(t.calls[1]?.prompt).toBe('This is the conversation so far:\n\nVIEW OF 2\n\nNew message from the user:\n\ntwo')
     expect(t.calls[1]?.options.instructions).toBe(
-      [MAIN.instructions, rulesOf(t, 'home'), FILE_RULES, PROCESS_RULES, BROWSER_LAUNCH_RULES, 'READ THE VIEW (false)'].join('\n\n'),
+      [MAIN.instructions, rulesOf(t, 'scratch'), FILE_RULES, PROCESS_RULES, BROWSER_LAUNCH_RULES, 'READ THE VIEW (false)'].join('\n\n'),
     )
     expect(seen.at(-1)).toEqual({ chat: 'main', count: 2, tools: false })
 
@@ -4384,7 +4384,7 @@ describe('context', () => {
 
     const { t, workerId } = reopenWithWorker(first, app.id)
     expect(await sessionOf(t, workerId)).toMatchObject({ cwd: join(work, app.id), extraDirs: [a, b] })
-    expect(await sessionOf(t, 'main')).toMatchObject({ cwd: join(work, 'home') })
+    expect(await sessionOf(t, 'main')).toMatchObject({ cwd: join(work, 'scratch') })
   })
 
   it('gives each folder that is not git a mode, Edit in place by default, kept in chat.json and taken by subagents', async () => {

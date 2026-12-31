@@ -233,13 +233,6 @@ test('Settings and New space draw the shared 16 px icons, never the ⚙ or + gly
   }
   expect(settings.textContent).toBe('Settings')
   expect(newSpace.textContent).toBe('New space')
-  // Home's house is the same shared icon as Inbox's beside it.
-  const house = rowOf('main').querySelector('[data-home-mark] svg')!
-  const inbox = host.querySelector('[data-nav-row="inbox"] svg')!
-  expect([house.getAttribute('width'), house.querySelector('path')!.getAttribute('stroke-width')]).toEqual([
-    inbox.getAttribute('width'),
-    inbox.querySelector('path')!.getAttribute('stroke-width'),
-  ])
 })
 
 test('every row starts its icon (or dot, or chevron) in one 16 px column, so every name starts at one edge (UI-11)', () => {

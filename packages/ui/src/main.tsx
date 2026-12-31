@@ -44,7 +44,7 @@ import type { NameRequest } from './sidebar.tsx'
 import type { NameDialog, SpaceRefused } from './name-dialog.tsx'
 import { Sidebar } from './app-sidebar.tsx'
 import type { Side } from './panel-sides.ts'
-import { nthSpace, stepSpace } from './nav.ts'
+import { nthSpace, spaceOrder, stepSpace } from './nav.ts'
 import { collapsedGroups } from './collapsed-groups.ts'
 import { revealLater } from './reveal.ts'
 import { openIssue } from './report-issue.ts'
@@ -536,8 +536,6 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
     () => ({ catalog, themes, installed, marketFailures, marketViews, extensions, localInstall, communityExtensions }),
     [catalog, themes, installed, marketFailures, marketViews, extensions, localInstall, communityExtensions],
   )
-  // Home's first welcome suggests a few community extensions, while the Marketplace is on.
-  const homeMarket = useMemo(() => ({ communityExtensions, marketFailures }), [communityExtensions, marketFailures])
   // Setup's Pick your AI has the same switch and suggestions; offline, the ones not installed can't be turned on.
   const offline = useOffline(state.connectivity).offline
   const setupExtensions = useMemo(
@@ -625,7 +623,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   const leaveInbox = () => {
     const { selectedId, chats, groups } = latest()
     // None behind it, but one was made while the user was here: that one.
-    const back = selectedId || nthSpace(chats, 1, { groups, collapsed: new Set() })
+    const back = selectedId || spaceOrder(chats, { groups, collapsed: new Set() })[0]?.id
     if (back) select(back)
     else showInbox(false)
   }
@@ -710,7 +708,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
     nextSpace: () => goTo(stepSpace(state.chats, viewedId, 1, navGroups())),
     lastChat: () => goTo(lastChat(recentRef.current, state.chats, viewedId)),
     ...Object.fromEntries(
-      Array.from({ length: 9 }, (_, i) => [`jump${i + 1}`, () => (i ? goTo(nthSpace(state.chats, i + 1, navGroups())) : openInbox())]),
+      Array.from({ length: 9 }, (_, i) => [`jump${i + 1}`, () => (i ? goTo(nthSpace(state.chats, i, navGroups())) : openInbox())]),
     ),
     newSpace: () => connected && newSpace(),
     settings: () => openSettings(),
@@ -978,6 +976,8 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
                 groups={state.groups}
                 newSpace={newSpaceForInbox}
                 extensions={extensions}
+                // Not for someone who turned community extensions on, or installed one, in setup.
+                suggest={marketplaceOn && !extensionsSetUp(state.workFolder.setup)}
                 connected={connected}
                 send={send}
                 select={select}
@@ -1019,8 +1019,6 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
                     detailViews={state.detailViews}
                     terminalErrors={state.terminalErrors}
                     modelLists={state.modelLists}
-                    // Not again on Home for someone who turned community extensions on, or installed one, in setup.
-                    market={marketplaceOn && !extensionsSetUp(state.workFolder.setup) ? homeMarket : undefined}
                     select={select}
                   />
                 </Contained>

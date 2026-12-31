@@ -186,5 +186,5 @@ test('turning them on or installing one in setup tells the core, which keeps it 
   expect(extensionsSetUp({ done: true })).toBe(false)
   expect(extensionsSetUp({ extensions: 'on' })).toBe(true)
   expect(extensionsSetUp({ extensions: 'installed' })).toBe(true)
-  expect(mainSource).toMatch(/market=\{marketplaceOn && !extensionsSetUp\(state\.workFolder\.setup\) \? homeMarket : undefined\}/)
+  expect(mainSource).toContain('suggest={marketplaceOn && !extensionsSetUp(state.workFolder.setup)}')
 })

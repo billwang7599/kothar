@@ -5,6 +5,7 @@
 import { existsSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { openGit } from './git.ts'
+import { OLD_HOME_FOLDER } from './home-to-space.ts'
 import { FIRST_SPACE_ID, type ChatInfo, type Machine, type Worktree } from './shared.ts'
 import { within, messageOf } from './util.ts'
 import { openWorktreeRemoval, type LeftBehind } from './worktree-removal.ts'
@@ -134,8 +135,6 @@ export const hasNoCommits = (folder: string) => {
   }
 }
 
-// The first space (General) works in <work folder>/home on an install that had it as the Home chat.
-export const FIRST_SPACE_FOLDER = 'home'
 /** The work folder's own scratch, for one-shot calls and extensions' own chats: no space's, so none takes it with it. */
 export const SCRATCH_FOLDER = 'scratch'
 
@@ -143,7 +142,7 @@ export const SCRATCH_FOLDER = 'scratch'
 export const ownWorkDirOf = ({ info }: Space) => {
   if (!info.workDir || info.workDirShared) return undefined
   const name = basename(info.workDir)
-  return name === info.id || (info.id === FIRST_SPACE_ID && name === FIRST_SPACE_FOLDER) ? info.workDir : undefined
+  return name === info.id || (info.id === FIRST_SPACE_ID && name === OLD_HOME_FOLDER) ? info.workDir : undefined
 }
 
 /** `base`, or `base-2`, `base-3`… if it's taken. */
