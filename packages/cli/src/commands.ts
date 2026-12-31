@@ -218,7 +218,7 @@ function waitFor<T>(
   connection: Connection,
   pick: (message: CoreMessage) => T | undefined,
   timeoutMs = 15_000,
-  what = 'the core',
+  what = 'Kothar',
 ): Promise<T> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -398,8 +398,8 @@ function respond({ connection, positionals, io }: Args, allow: boolean) {
   const requestId = positionals[1]
   const request = requestId ? pending.find((entry) => entry.requestId === requestId) : pending.length === 1 ? pending[0] : undefined
   if (!request) {
-    if (!pending.length) throw new CliError(`${chat.name} has no permission request waiting.`)
-    if (requestId) throw new CliError(`No permission request ${requestId} waiting in ${chat.name}.`)
+    if (!pending.length) throw new CliError(`${chat.name} has nothing waiting for approval.`)
+    if (requestId) throw new CliError(`No request ${requestId} is waiting for approval in ${chat.name}.`)
     throw new CliError(
       `${chat.name} has ${pending.length} requests waiting; name one:\n` +
         pending.map((entry) => `  ${entry.requestId}  ${describe(entry).summary}`).join('\n'),

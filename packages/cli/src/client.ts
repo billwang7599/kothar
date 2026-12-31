@@ -89,14 +89,14 @@ export async function connect(garage: string, notRunning = NOT_RUNNING): Promise
   await new Promise<void>((resolve, reject) => {
     socket.once('message', (data) => {
       const message = JSON.parse(String(data)) as CoreMessage
-      if (message.type !== 'snapshot') return reject(new CliError('The core sent no snapshot.'))
+      if (message.type !== 'snapshot') return reject(new CliError("Kothar didn't answer as expected. Is the app a different version from this command?"))
       for (const chat of message.chats) chats.set(chat.id, chat)
       resolve()
     })
     socket.once('unexpected-response', (_request, response) =>
-      reject(new CliError(`The core refused the connection (${response.statusCode}). Is it an older Kothar?`)),
+      reject(new CliError(`Kothar refused the connection (${response.statusCode}). Is the app a different version from this command?`)),
     )
-    socket.once('close', (code, reason) => reject(new CliError(`The core closed the connection: ${String(reason) || code}`)))
+    socket.once('close', (code, reason) => reject(new CliError(`Kothar closed the connection: ${String(reason) || code}`)))
     socket.once('error', (error) =>
       reject(
         new CliError(

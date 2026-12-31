@@ -178,7 +178,7 @@ it('stops at a permission request with its own exit code, and approve answers it
   expect(approved).toMatchObject({ code: EXIT.ok, out: 'Approved: Bash: git push\n' })
   await until(async () => (await kothar(garage, 'read', id)).out.includes('Cleaned.'), { everyMs: 20 }).catch(() => {})
   expect((await kothar(garage, 'read', id)).out).toContain('agent: Cleaned.')
-  expect((await kothar(garage, 'approve', id)).err).toContain('no permission request waiting')
+  expect((await kothar(garage, 'approve', id)).err).toContain('nothing waiting for approval')
 })
 
 it('approves every request during the wait with --approve', async () => {
