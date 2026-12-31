@@ -135,7 +135,7 @@ export function NameDialog({ request, chats = [], refused, pickFolder, connected
                 {!onPairedDevice() && <div className="flex flex-col gap-4">
                   <label className="flex flex-col gap-4">
                     <span className="flex items-baseline gap-8">
-                      <span className="text-muted">Folder</span>
+                      <span className="text-muted">Work in a folder of yours</span>
                       <span className="text-sm text-faint">Optional</span>
                     </span>
                     <span className="flex gap-6">

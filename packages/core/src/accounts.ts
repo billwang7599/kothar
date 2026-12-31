@@ -439,6 +439,8 @@ export function openAccounts(options: {
   }
 
   const localModelsOf = (engine: string) => engines.get(engine)?.local?.session()
+  // How many times accounts were read again (refresh).
+  let refreshes = 0
 
   return {
     list: () => [...engines.values()].map((engine) => engine.state),
@@ -455,8 +457,10 @@ export function openAccounts(options: {
     saveLocalModels: (engine: string, url: string, apiKey?: string) => localServerOf(engine).save(url, apiKey),
     removeLocalModels: (engine: string) => localServerOf(engine).remove(),
     async refresh() {
+      const round = ++refreshes
       await Promise.all(
         [...engines.values()].map(async (engine) => {
+          const before = new Map(engine.state.accounts.map((a) => [a.id, a.signedIn]))
           const statuses = new Map(
             await Promise.all(
               engine.state.accounts.map(async (account) => {
@@ -468,14 +472,18 @@ export function openAccounts(options: {
               }),
             ),
           )
-          // An expired login stays signed out until it's signed in again, though its status may still say otherwise.
+          const providers = await providersOf(engine)
+          // An expired login stays signed out until it's signed in again, though its status may still say otherwise. A
+          // sign-in that went through while its status was being read stands: coming back from the browser asks for both.
           const fresh = (a: Account) => {
+            if (a.signedIn && !before.get(a.id)) return a
             const { note: _, ...rest } = a
             const status = statuses.get(a.id)
             return { ...rest, ...status, ...(a.expired && { signedIn: false, ...(status?.label && { label: status.label }) }) }
           }
-          const providers = await providersOf(engine)
-          update(engine, { accounts: engine.state.accounts.map(fresh), ...(providers && { providers }) })
+          // Asked again since: that answer is newer, whichever comes first.
+          const accounts = round === refreshes && { accounts: engine.state.accounts.map(fresh) }
+          update(engine, { ...accounts, ...(providers && { providers }) })
         }),
       )
     },

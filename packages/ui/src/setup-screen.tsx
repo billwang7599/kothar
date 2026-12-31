@@ -3,9 +3,8 @@
 // Kothar looks for engines and the user's setup, then Pick your AI (the engine cards: install, sign in), the one thing
 // setup is for, then Where do you want to start? (Import from your setup, or Start new), only when the import scan found
 // something to bring over. Leaving the last step shown lands in the app; setup never makes a space or opens New space
-// itself. Memory and Home aren't choices here: they're part of Kothar. Under the engines, Pick your AI has the
-// Community extensions switch, off by default; turned on, a few suggestions open under it, each installed only on its
-// own switch (chat/suggested-extensions.tsx, the same group as Home's first welcome). It reads nothing from the network.
+// itself. Memory and Home aren't choices here: they're part of Kothar. Community extensions and other agents (ACP) wait
+// for Settings and the Marketplace. It reads nothing from the network.
 // Every step can be skipped (Pick your AI's Skip for now, or Esc; never on the intro). main.tsx opens it on the intro each time the app opens from its first frame, and
 // the intro goes on to setup only if setup isn't done; otherwise it hands over to the workspace.
 // The intro: dots gather into a turning ring until the core has answered, then form Kothar's mark (intro-field.ts), and
@@ -27,7 +26,6 @@ import { Button, CARD_LIFT, EASE_OUT } from './controls.tsx'
 import { CheckAgainButton, readiness, useCheckAgain } from './engine-state.tsx'
 import { EngineCard, foundText, opensWorkspace } from './setup-parts.tsx'
 import { settingAnchor } from './settings/search.ts'
-import { SuggestedExtensions, type SuggestedExtensionsProps } from './chat/suggested-extensions.tsx'
 import { setupCount, useDetectedSetup, useSuggested } from './setup-store.ts'
 import { markIntroPlayed, saveSetupStep } from './setup-session.ts'
 import { earlyKeysLapse, forgetEarlyKeys, introUsed, keepEarlyKeys } from './early-keys.ts'
@@ -38,6 +36,7 @@ import { RING } from './intro-ring.ts'
 import { BY_FINGER } from './layout.ts'
 import { FILL_COLUMN, STACK_FILL } from './shared-classes.ts'
 import { signsInElsewhere } from './sign-in-again.tsx'
+import { engineName } from './state.ts'
 
 export type SetupStep = 'intro' | 'ai' | 'start'
 /** The steps shown: Where to start only when there's something to import (or it's already showing). */
@@ -80,8 +79,6 @@ type Props = {
   openSettings: (page: string, anchor?: string) => void
   /** Opens Import from your setup, over the app. */
   importProjects?: () => void
-  /** The Community extensions switch and a few suggestions, on Pick your AI; undefined while the Marketplace is off. */
-  extensions?: Pick<SuggestedExtensionsProps, 'extensions' | 'communityExtensions' | 'marketFailures' | 'offline'>
   /** Starts on this step (tests); the intro otherwise. */
   start?: SetupStep
   /** Opens at once, with no fade in: at launch, so the app never shows under it first. */
@@ -90,7 +87,7 @@ type Props = {
 
 export function SetupScreen({ open, close: closeScreen, instant, start = 'intro', ...props }: Props) {
   // Where setup is lives here, above the part that mounts only while the screen is open. Settings opened from it (to
-  // sign in, or add an agent) closes the screen for a while; coming back, it's on the same step, and the intro, which
+  // add an account, or fix an agent) closes the screen for a while; coming back, it's on the same step, and the intro, which
   // plays once per launch, doesn't play again.
   const [step, setStepShown] = useState<SetupStep>(start)
   // Each step the user reaches is remembered for the window, so a reload partway through comes back to it.
@@ -225,7 +222,7 @@ type StepsProps = Omit<Props, 'open' | 'start' | 'instant'> & StepState & { fiel
 
 function Steps(props: StepsProps) {
   const { engines, accounts, connected, send, close, field, shown: current, setStep, introDone, endIntro, heading, going, exit, setExit } = props
-  const { handoff, setHandoff, openSettings, importProjects, extensions } = props
+  const { handoff, setHandoff, openSettings, importProjects } = props
   const endTheIntro = useCallback(() => {
     // The workspace is laid out with it if it isn't yet (intro-news.ts), before the dots set off for its lines.
     introRests()
@@ -337,7 +334,7 @@ function Steps(props: StepsProps) {
             {shown === 'intro' && <Intro field={field} done={endTheIntro} looking={introDone} heading={heading} going={going} setExit={setExit} />}
             {shown === 'leave' && <span ref={leave} hidden />}
             {shown === 'ai' && (
-              <AiStep engines={engines} accounts={accounts} connected={connected} send={send} next={next} openSettings={openSettings} extensions={extensions} />
+              <AiStep engines={engines} accounts={accounts} connected={connected} send={send} next={next} openSettings={openSettings} />
             )}
             {shown === 'start' && (
               <StartStep
@@ -613,32 +610,47 @@ function Heading({ title, sub }: { title: string; sub: string }) {
   )
 }
 
-type AiStepProps = Pick<Props, 'engines' | 'accounts' | 'connected' | 'send' | 'openSettings' | 'extensions'> & { next: () => void }
+type AiStepProps = Pick<Props, 'engines' | 'accounts' | 'connected' | 'send' | 'openSettings'> & { next: () => void }
 
-function AiStep({ engines, accounts, connected, send, openSettings, next, extensions }: AiStepProps) {
+function AiStep({ engines, accounts, connected, send, openSettings, next }: AiStepProps) {
   const accountsOf = (engine: EngineInfo) => accounts.find((a) => a.engine === engine.id)
   const ready = engines.some((e) => readiness(e, accountsOf(e)) === 'ready')
-  const primary = ready
+  // The one engine that's installed and signed in needs no picking: it's ticked, and Continue turns it on.
+  const usable = engines.filter((e) => ['off', 'ready'].includes(readiness(e, accountsOf(e))))
+  const picked = !ready && usable.length === 1 ? usable[0]!.id : undefined
+  const goes = ready || !!picked
+  const sub = picked
+    ? `${engineName(usable[0])} is ready to use. You can add more later.`
+    : usable.length
+      ? 'Turn on one. You can add more later.'
+      : 'Kothar works with an AI you already have. Pick one to set up.'
+  const goOn = () => {
+    if (picked) send({ type: 'engine.setEnabled', engine: picked, enabled: true })
+    next()
+  }
+  const primary = goes
     ? undefined
     : engines.find((e) => {
         const state = readiness(e, accountsOf(e))
         return state === 'off' || (state === 'signedOut' && !!accountsOf(e) && !signsInElsewhere(accountsOf(e)))
       })?.id
+  // The Not installed card that's open on how to install it: one at a time.
+  const [opened, setOpened] = useState<string>()
   const check = useCheckAgain(engines, send)
   const { checking, checkAgain } = check
   // Back from installing or signing in: the engines are detected again as the window gets focus.
   const watchFocus = useCallback(
     (node: HTMLElement | null) => {
-      if (!node || ready || !connected || checking) return
+      if (!node || (ready && !opened) || !connected || checking) return
       const onFocus = () => checkAgain()
       window.addEventListener('focus', onFocus)
       return () => window.removeEventListener('focus', onFocus)
     },
-    [ready, connected, checking, checkAgain],
+    [ready, opened, connected, checking, checkAgain],
   )
   return (
     <>
-      <Heading title="Pick your AI" sub={engines.some((e) => e.installed) ? 'Turn on one. You can add more later.' : 'Install one you have an account for. You can add more later.'} />
+      <Heading title="Pick your AI" sub={sub} />
       <ul ref={watchFocus} className="flex flex-col gap-8" aria-label="Engines">
         {engines.map((engine) => (
           <EngineCard
@@ -647,27 +659,28 @@ function AiStep({ engines, accounts, connected, send, openSettings, next, extens
             accounts={accountsOf(engine)}
             connected={connected}
             primary={engine.id === primary}
-            send={send}
+            picked={engine.id === picked}
+            open={engine.id === opened}
+            toggle={() => setOpened(engine.id === opened ? undefined : engine.id)}
+            send={(m) => {
+              if (m.type === 'account.signInAgain') setOpened(undefined)
+              send(m)
+            }}
             openAccounts={() => openSettings('accounts', `accounts-${engine.id}`)}
             openEngine={() => openSettings('engines', settingAnchor('engine', engine.id))}
           />
         ))}
       </ul>
-      {/* Community extensions, off until the user turns them on; only then do the suggestions open under the switch. */}
-      {extensions && <SuggestedExtensions {...extensions} connected={connected} send={send} folded handled={(what) => send({ type: 'setup.note', what })} />}
-      {/* The way on stays in reach: on a short window (a laptop, with the suggestions open) the row is pinned to the
-          bottom while the engines and suggestions scroll under it, fading out just above it. */}
+      {/* The way on stays in reach: on a short window (a laptop, with a card open) the row is pinned to the bottom while
+          the cards scroll under it, fading out just above it. */}
       <div
         className="sticky bottom-0 z-1 flex flex-wrap items-center gap-8 bg-bg-solid py-12 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-20 before:bg-linear-to-t before:from-bg before:to-transparent"
         data-setup-actions
       >
         <CheckAgainButton check={check} connected={connected} quiet />
-        <Button variant="ghost" size="small" onClick={() => openSettings('engines', 'add-acp-agent')}>
-          Add another agent…
-        </Button>
-        {/* Ready, Enter on the screen itself presses it (SetupScreen's onKeyDown). */}
-        <Button className="ml-auto" variant={ready ? 'primary' : 'ghost'} onClick={next} data-setup-continue={ready || undefined}>
-          {ready ? 'Continue' : 'Skip for now'}
+        {/* With an AI to go on with, Enter on the screen itself presses it (SetupScreen's onKeyDown). */}
+        <Button className="ml-auto" variant={goes ? 'primary' : 'ghost'} disabled={!!picked && !connected} onClick={goOn} data-setup-continue={goes || undefined}>
+          {goes ? 'Continue' : 'Skip for now'}
         </Button>
       </div>
     </>

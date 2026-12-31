@@ -8,7 +8,7 @@ description: How spaces and Home work, and how to give a space its context.
 A **space** is a named chat with its own folders, files and `AGENTS.md`. Give each project or long-running task its
 own space.
 
-- **New space** in the sidebar (⌘N, or ⌥⇧N in a browser tab, where the browser keeps ⌘N) makes one. Its **Folder** is optional: type a path, click **Choose…** to pick
+- **New space** in the sidebar (⌘N, or ⌥⇧N in a browser tab, where the browser keeps ⌘N) makes one. **Work in a folder of yours** is optional: type a path, click **Choose…** to pick
   one, or leave it empty. A space with no folder works in a scratch folder until you add one with the folder button
   at the top of the chat, which says **Add a folder**. **File → New space from
   folder…** (⌘⇧O) goes straight to picking a folder. From a terminal,

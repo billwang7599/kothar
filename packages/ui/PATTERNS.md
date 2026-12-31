@@ -547,6 +547,8 @@ comes and goes while the user looks elsewhere, so it never moves what's around i
 - A notice offers the next step in place when it can, rather than a trip to Settings: the engine banner's **Sign in…**
   runs the sign-in right in the banner (`SignInAgain`, as on the Accounts page), and a missing engine shows its install
   command with Copy and **Check again**. Kothar never runs an install itself. Open Engines is only the fallback.
+- A sign-in that fails says why in the engine's words, then **Try again**, which starts a new one at once, and a ghost
+  **Dismiss**, wherever `SignInAgain` runs (setup, the banner, a failed message, a saved account).
 - A sign-in finished in another browser (an engine on a server, or one started from a paired device) is one step wherever
   a sign-in shows (`SignInCode`, sign-in-code.tsx): "Enter this code on the sign-in page", the code in mono `text-page`,
   whole on one line and selected by one click, with Copy, then primary **Open sign-in page ↗** (a new tab) and
@@ -622,28 +624,48 @@ works at the computer Kothar runs on.
   PICK YOUR AI
   Turn on one. You can add more later.
   ┌────────────────────────────────────────────────────────┐
-  │ Claude Code                                    Ready ✓ │
+  │ Claude Code  Ready                                  ✓  │
+  │ By Anthropic. Works with a paid Claude plan.           │
   └────────────────────────────────────────────────────────┘
   ┌────────────────────────────────────────────────────────┐
-  │ Codex                                    Not signed in │
-  │ [Sign in…]                                             │
+  │ Codex  Not signed in                       [Sign in…]  │
+  │ By OpenAI. Works with a ChatGPT account.               │
   └────────────────────────────────────────────────────────┘
-  Check again   Add another agent…                         Continue
+  ┌────────────────────────────────────────────────────────┐
+  │ OpenCode  Not installed                       [Close]  │
+  │ Works with many AI providers. Some models are free.    │
+  │ 1. Install Node.js, if you don’t have it.              │
+  │ 2. Open the Terminal app.                              │
+  │ 3. Paste this and press Return.                        │
+  │    [npm install -g …                            Copy]  │
+  │ 4. Come back here. Kothar checks by itself.            │
+  └────────────────────────────────────────────────────────┘
+  Check again                                       Skip for now
 ```
 
 - **Setup asks only what Kothar can't work without:** an engine. Where do you want to start? follows only when there's
-  something to import. Extensions, tools and Memory are never a setup step; the Marketplace has them later.
+  something to import. Extensions, tools, Memory and other agents are never in setup; Settings and the
+  Marketplace have them later.
 - **An engine is a card as wide as the step,** one under the other, so a sign-in's steps or an install command fit on it.
   **Sign in…** signs in right there (`SignInAgain`, as the chat's banner does) and turns the engine on. Only an engine
   that takes just a key, or asks which provider first, opens its accounts in Settings.
-- **Not installed is never a dead end:** the card says what account the engine needs, and what its install command needs
-  first (`Adapter.needs`, so engines' own words stay in their adapters), then the whole command with Copy.
+- **The only engine that can run is picked already:** installed and signed in, it's ticked and reads "Ready to use", and
+  Continue turns it on. With two, the user picks. Skip and Esc turn on nothing.
+- **Cards start closed:** the name, where it stands, one plain line (`Adapter.about`: whose AI it is and the account it
+  works with, only what the maker's own docs say) and one button. No command, and no amber on Not installed: nothing is
+  wrong yet.
+- **Not installed is never a dead end:** **Set up** opens the card on how, step by step, one card at a time: what the
+  command needs first (`Adapter.needs`), the whole command with Copy, and that Kothar checks by itself, which it does as
+  the window gets focus. An API key is mentioned only here. Settings → Engines shows the command without a click.
 - **Step dots** sit over the step's heading, in its column, and come and go with the step: never apart in a corner.
   They count only the steps that will show; with one step they keep their room but don't show. The bar above keeps
   its height on the intro, so nothing shifts when Skip setup appears.
 - **The way on** sits bottom right: a ghost **Skip for now** until the step has done something, then a primary
   **Continue**. It always works, offline or not.
 - **One way past:** no Skip setup in the corner; Skip for now turns into Continue once an AI is ready.
+- **Import opens on one line per kind** ("2 MCP servers", ticked), each unfolding to its rows; the tick is for the whole
+  kind, and reads as partly on when some are left out. What needs the user ("linear: May ask you to sign in") shows under
+  the folded line too, never only inside. "Bring what your old agent knows" is a closed line at the end.
 - **Nothing is fetched from outside.** Setup only asks the core what's on this Mac.
 - **A reload mid-setup comes back to setup.** The intro doesn't replay, but if the main folder's setup isn't done the
   window opens on the step it was on (Pick your AI, or Where to start), never on Home and never a step back

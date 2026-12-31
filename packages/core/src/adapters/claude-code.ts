@@ -438,7 +438,7 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
     name: 'Claude Code',
     install: 'curl -fsSL https://claude.ai/install.sh | bash',
     // Its free plan doesn't include Claude Code (code.claude.com/docs/en/setup).
-    needs: 'Needs a paid Claude plan or an Anthropic API key.',
+    about: 'By Anthropic. Works with a paid Claude plan.',
     update: 'claude update',
     // Claude Code's own installer puts claude in ~/.local/bin (macOS and Linux; Windows has a PowerShell one).
     installOn: ['darwin', 'linux'],

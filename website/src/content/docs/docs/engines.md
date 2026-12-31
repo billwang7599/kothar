@@ -22,7 +22,8 @@ started**:
 - **Ready**: on, installed and signed in.
 - **Installed · off**: installed and signed in, but switched off.
 - **Not signed in**: sign in under **Accounts**.
-- **Not installed**: copy the install command shown under it, run it in a terminal, then click **Check again**.
+- **Not installed**: copy the install command shown under it, run it in a terminal, then click **Check again**. It also
+  sees a sign-in you did in a terminal.
 
 Turn on the ones you want.
 

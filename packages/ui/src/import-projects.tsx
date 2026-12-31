@@ -1,6 +1,7 @@
 // Import from your setup: what the user's other agent apps already have, found by the engines' adapters and by
 // extensions that know an app that isn't an engine, such as Cursor (the core's projects.suggested): project folders (each made a space of its own, named after its folder; git repos start
-// picked), MCP servers, skills folders and global instruction files, in one dialog of checkbox groups with one Import
+// picked), MCP servers, skills folders and global instruction files, in one dialog with a line per kind, ticked, that unfolds to
+// its rows, and one Import
 // selected button (the core's setup.import applies it all at once). Add folder… adds other projects: the desktop app's
 // picker (several at once), or a typed path in a browser. Folders in places macOS guards are only listed, never looked
 // in, until imported. The core's answers are kept here, outside the app's state, as only this dialog and the setup
@@ -10,13 +11,14 @@ import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import { agoWords } from '@kothar/core/shared'
 import type { CarryOver, ChatInfo, ClientMessage, DetectedSetup, EngineInfo, SetupAttention, SetupImported, SetupLeft, SetupServer, SuggestedFolder } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, Hint, MOTION, useReturnFocus } from './controls.tsx'
+import { Button, CHAT_NOUN, Chevron, Hint, MOTION, useReturnFocus } from './controls.tsx'
 import { CARRYOVER_HINT, CarryOverSection, resetCarryover, useCarryOver } from './carryover.tsx'
 import { ROW_HOVER } from './row-states.ts'
 import { nameTaken } from './name-dialog.tsx'
 import { engineName, folderName } from './state.ts'
 import { forgetImported, useDetectedSetup, useImported, useSuggested } from './setup-store.ts'
 import { onPairedDevice } from './paired-device.ts'
+import { Text } from './text-row.tsx'
 
 // The core's answers live in setup-store.ts, read at launch and by the setup screen without this dialog's code.
 export { receiveImported, receiveSuggestions, resetSuggestions } from './setup-store.ts'
@@ -58,6 +60,7 @@ function useProjectPicks(folders: SuggestedFolder[] | undefined) {
     else next.add(path)
     setPicked(next)
   }
+  const all = (on: boolean) => setPicked(new Set(on ? rows.map((r) => r.path) : []))
   const add = (paths: string[], from?: string) => {
     const fresh = paths.map((p) => p.trim()).filter((p) => p && !rows.some((r) => r.path === p))
     if (!fresh.length) return
@@ -70,7 +73,7 @@ function useProjectPicks(folders: SuggestedFolder[] | undefined) {
     setPicked(null)
   }
   const count = rows.filter((r) => chosen.has(r.path)).length
-  return { rows, chosen, toggle, add, count, reset, added }
+  return { rows, chosen, toggle, all, add, count, reset, added }
 }
 
 type ProjectListProps = {
@@ -141,7 +144,8 @@ const ATTENTION_HINT: Record<SetupAttention['kind'], string> = {
   signIn: 'Sign in from Settings → MCP servers',
   program: 'Won’t start until that’s installed',
 }
-// Each group's one short line, under its heading.
+const CARRYOVER_LABEL = 'Bring what your old agent knows'
+// Each group's one short line, over its rows.
 const SKILLS_ABOUT = 'Linked, not copied. Kothar never changes the folder.'
 const INSTRUCTIONS_ABOUT = 'Linked, not copied. Every space reads them fresh.'
 const SERVERS_ABOUT = 'Copied and turned on. Keys stay readable only by you.'
@@ -173,21 +177,77 @@ const shortPath = (path: string) => path.replace(/^\/(?:Users|home)\/[^/]+(?=\/|
 const kindOf = (server: SetupServer) =>
   server.transport === 'stdio' ? `runs ${(server.command ?? '').split('/').at(-1)}` : server.transport === 'sse' ? 'remote (SSE)' : 'remote'
 
-/** A checkbox group of the dialog: a heading with its count, one short line on what importing it does, then its rows. */
-function Group({ label, about, count, children, id }: { label: string; about: string; count?: number; children: ReactNode; id?: string }) {
+/** Every row of a kind at once: whether all, some or none are ticked, and ticking or unticking them all. */
+type All = { on: number; of: number; set: (on: boolean) => void }
+
+type GroupProps = {
+  label: string
+  /** The kind on its one line: "2 MCP servers". */
+  line: string
+  /** What importing it does, over its rows. */
+  about: string
+  /** What the user should know before importing, said while the rows are folded away (on the rows themselves otherwise). */
+  notes?: string[]
+  all?: All
+  open: boolean
+  toggle: () => void
+  children: ReactNode
+}
+
+/** One kind of thing to import: a line with a tick for all of it, that unfolds to its rows. */
+function Group({ label, line, about, notes = [], all, open, toggle, children }: GroupProps) {
+  const id = useId()
   return (
-    <section className="flex flex-col gap-4" aria-label={label} id={id}>
-      <h3 className="flex items-baseline gap-6 font-semibold">
-        <span>{label}</span>
-        {count !== undefined && <span className="text-sm font-normal text-faint">{count}</span>}
-      </h3>
-      <p className="text-xs text-muted" data-group-about>
-        {about}
-      </p>
-      {children}
+    <section className="flex flex-col gap-4" aria-label={label}>
+      <div className={`flex items-center gap-10 ${all ? '' : 'pl-24'}`}>
+        {all && (
+          <input
+            type="checkbox"
+            checked={all.on > 0}
+            ref={(box) => {
+              if (box) box.indeterminate = all.on > 0 && all.on < all.of
+            }}
+            onChange={() => all.set(all.on < all.of)}
+            aria-label={`All ${label}`}
+          />
+        )}
+        <button
+          type="button"
+          className={`group flex min-h-28 min-w-0 flex-1 items-center gap-8 rounded px-4 text-left ${ROW_HOVER}`}
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          data-open={open || undefined}
+          onClick={toggle}
+        >
+          <Text kind="name" className="flex-1 font-semibold">
+            {line}
+          </Text>
+          <Chevron />
+        </button>
+      </div>
+      {!open && notes.length > 0 && (
+        <ul className="flex flex-col gap-2 pl-28 text-xs text-amber" data-group-notes>
+          {notes.map((note) => (
+            <li key={note} className="wrap-break-word">
+              {note}
+            </li>
+          ))}
+        </ul>
+      )}
+      {open && (
+        <div id={id} className="flex flex-col gap-4 pl-28">
+          <p className="text-xs text-muted" data-group-about>
+            {about}
+          </p>
+          {children}
+        </div>
+      )}
     </section>
   )
 }
+
+/** "2 MCP servers", or "1 of 2 MCP servers" once some are unticked. */
+const counted = ({ on, of }: Pick<All, 'on' | 'of'>, one: string, many: string) => `${on > 0 && on < of ? `${on} of ` : ''}${of} ${of === 1 ? one : many}`
 
 /** A row's path or detail on one line; only while it's cut does hovering show it whole. */
 function CutDetail({ text }: { text: ReactNode }) {
@@ -231,6 +291,7 @@ function useSetupPicks(setup: DetectedSetup | undefined) {
       return next
     })
   const picked = (key: string) => !unpicked.has(key)
+  const setAll = (keys: string[], on: boolean) => setUnpicked((was) => new Set(on ? [...was].filter((k) => !keys.includes(k)) : [...was, ...keys]))
   // The user's own commands start picked too, as in other apps' imports: each comes over as a skill whose note explains
   // its placeholders, so it works on every engine. The projects' own start unpicked, like their servers: they'd become
   // skills in every space from whatever repo is in the list, so the user opts in.
@@ -245,6 +306,7 @@ function useSetupPicks(setup: DetectedSetup | undefined) {
       else next.add(name)
       return next
     })
+  const setAllCommands = (on: boolean) => setCommandsOff(new Set(on ? [] : (setup?.commands ?? []).map((c) => c.name)))
   const commandOn = (name: string) => !commandsOff.has(name)
   const commands = (setup?.commands ?? []).filter((c) => commandOn(c.name))
   const servers = (setup?.servers ?? []).filter((s) => picked(serverKey(s)))
@@ -259,6 +321,8 @@ function useSetupPicks(setup: DetectedSetup | undefined) {
   return {
     toggle,
     picked,
+    setAll,
+    setAllCommands,
     servers,
     skills,
     instructions,
@@ -296,13 +360,20 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
   const projects = useProjectPicks(folders)
   const picks = useSetupPicks(setup)
   const carry = useCarryOver(open)
+  // The kinds the user unfolded or folded; the rest start on one line.
+  const [folds, setFolds] = useState<Record<string, boolean>>({})
+  // A folder just added shows in its list, so the user sees it's there.
+  const addFolders = (paths: string[], from?: string) => {
+    projects.add(paths, from)
+    if (paths.length) setFolds((was) => ({ ...was, Projects: true }))
+  }
   // The folders an old agent named, once per answer read, join Projects, picked and labelled with the app.
   const carried = useRef<CarryOver | undefined>(undefined)
   useEffect(() => {
     const read = carry.result
     if (!read || read === carried.current) return
     carried.current = read
-    if (read.projects.length) projects.add(read.projects, read.from ?? 'Your old agent')
+    if (read.projects.length) addFolders(read.projects, read.from ?? 'Your old agent')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [carry.result])
   const [typed, setTyped] = useState('')
@@ -319,13 +390,14 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
       resetCarryover()
       setTyped('')
       setWaiting(undefined)
+      setFolds({})
     }
   }
   if (waiting === 'sent' && result) setWaiting(result)
   const summary = waiting && waiting !== 'sent' ? waiting : undefined
   const addTyped = (e: FormEvent) => {
     e.preventDefault()
-    projects.add([typed])
+    addFolders([typed])
     setTyped('')
   }
   const engineLabel = (ids: string[]) => ids.map((id) => engineName(engines.find((e) => e.id === id) ?? { id })).join(', ')
@@ -358,6 +430,18 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
   }
   const looking = folders === undefined && !projects.rows.length
   const projectServers = projects.rows.length > 0 ? (setup?.projectServers ?? []) : []
+  /** A group's fold, by its label. start: open until the user says otherwise. */
+  const fold = (label: string, start = false) => {
+    const open = folds[label] ?? start
+    return { label, open, toggle: () => setFolds((was) => ({ ...was, [label]: !open })) }
+  }
+  const projectsAll = { on: projects.count, of: projects.rows.length, set: projects.all }
+  const taken = projects.rows.filter((r) => projects.chosen.has(r.path) && nameTaken(chats, r.name))
+  const serversAll = { on: picks.servers.length, of: setup?.servers.length ?? 0, set: (on: boolean) => picks.setAll((setup?.servers ?? []).map(serverKey), on) }
+  const skillsIn = (folders: DetectedSetup['skills']) => folders.reduce((n, f) => n + f.count, 0)
+  const skillsAll = { on: skillsIn(picks.skills), of: skillsIn(setup?.skills ?? []), set: (on: boolean) => picks.setAll((setup?.skills ?? []).map((f) => f.path), on) }
+  const filesAll = { on: picks.instructions.length, of: setup?.instructions.length ?? 0, set: (on: boolean) => picks.setAll((setup?.instructions ?? []).map((f) => f.path), on) }
+  const commandsAll = { on: picks.commands.length, of: setup?.commands.length ?? 0, set: picks.setAllCommands }
 
   return (
     <Dialog.Root open={open} onOpenChange={(o) => o || close()}>
@@ -389,8 +473,14 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                 ) : waiting === 'sent' ? (
                   <p className="text-sm text-muted">Importing…</p>
                 ) : (
-                  <div className="-mr-14 flex min-h-0 flex-col gap-16 scroll-inset scroll-inset-tight overflow-y-auto pr-14">
-                    <Group label="Projects" about={`Each folder becomes a ${CHAT_NOUN.one}. Suggested from recent work.`} count={projects.rows.length}>
+                  <div className="-mr-14 flex min-h-0 flex-col gap-8 scroll-inset scroll-inset-tight overflow-y-auto pr-14">
+                    <Group
+                      {...fold('Projects', !projects.rows.length)}
+                      line={projects.rows.length ? `${counted(projectsAll, 'project', 'projects')}, each a ${CHAT_NOUN.one} of its own` : 'Projects'}
+                      about={`Each folder becomes a ${CHAT_NOUN.one}. Suggested from recent work.`}
+                      notes={taken.map((r) => `${r.name}: Name taken`)}
+                      all={projects.rows.length ? projectsAll : undefined}
+                    >
                       {looking ? (
                         <p className="text-sm text-muted">Looking at your setup…</p>
                       ) : !projects.rows.length ? (
@@ -418,7 +508,13 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                       )}
                     </Group>
                     {(!!setup?.servers.length || !!projectServers.length) && (
-                      <Group label="MCP servers" about={SERVERS_ABOUT} count={setup?.servers.length ?? 0}>
+                      <Group
+                        {...fold('MCP servers')}
+                        line={serversAll.of ? counted(serversAll, 'MCP server', 'MCP servers') : 'MCP servers in your projects'}
+                        about={SERVERS_ABOUT}
+                        notes={picks.servers.flatMap((server) => server.attention?.map((a) => `${server.name}: ${a.text}`) ?? [])}
+                        all={serversAll.of ? serversAll : undefined}
+                      >
                         <ul className="-ml-4 flex flex-col gap-1 pl-4" aria-label="MCP servers">
                           {setup?.servers.map((server) => (
                             <CheckRow
@@ -466,7 +562,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                       </Group>
                     )}
                     {!!setup?.skills.length && (
-                      <Group label="Skills" about={SKILLS_ABOUT} count={setup.skills.length}>
+                      <Group {...fold('Skills')} line={counted(skillsAll, 'skill', 'skills')} about={SKILLS_ABOUT} all={skillsAll}>
                         <ul className="-ml-4 flex flex-col gap-1 pl-4" aria-label="Skills">
                           {setup.skills.map((folder) => (
                             <CheckRow
@@ -482,7 +578,12 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                       </Group>
                     )}
                     {!!setup?.instructions.length && (
-                      <Group label="Instructions" about={INSTRUCTIONS_ABOUT} count={setup.instructions.length}>
+                      <Group
+                        {...fold('Instructions')}
+                        line={filesAll.of === 1 ? `Your ${setup.instructions[0]!.path.split('/').at(-1)}` : counted(filesAll, 'instruction file', 'instruction files')}
+                        about={INSTRUCTIONS_ABOUT}
+                        all={filesAll}
+                      >
                         <ul className="-ml-4 flex flex-col gap-1 pl-4" aria-label="Instructions">
                           {setup.instructions.map((file) => (
                             <CheckRow
@@ -499,7 +600,12 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                       </Group>
                     )}
                     {commandsShown && (
-                      <Group label="Commands" about={COMMANDS_ABOUT} count={setup?.commands.length ?? 0}>
+                      <Group
+                        {...fold('Commands')}
+                        line={commandsAll.of ? `${counted(commandsAll, 'command', 'commands')}, as skills` : 'Commands in your projects'}
+                        about={COMMANDS_ABOUT}
+                        all={commandsAll.of ? commandsAll : undefined}
+                      >
                         <ul className="-ml-4 flex flex-col gap-1 pl-4" aria-label="Commands">
                           {setup?.commands.map((command) => (
                             <CheckRow
@@ -536,7 +642,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                       send={send}
                       openPermissions={openPermissions}
                       group={(children) => (
-                        <Group label="Bring what your old agent knows" about={CARRYOVER_HINT} count={carry.result ? carry.count : undefined}>
+                        <Group {...fold(CARRYOVER_LABEL, !!carry.result)} line={CARRYOVER_LABEL} about={CARRYOVER_HINT}>
                           {children}
                         </Group>
                       )}
@@ -562,7 +668,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                           type="button"
                           className="mr-auto"
                           disabled={!connected || !!waiting}
-                          onClick={() => void pickFolders('Add project folders').then(projects.add)}
+                          onClick={() => void pickFolders('Add project folders').then((paths) => addFolders(paths))}
                         >
                           Add folder…
                         </Button>

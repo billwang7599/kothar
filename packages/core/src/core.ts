@@ -322,9 +322,10 @@ function assembleCore(options: {
     engineInfos,
     broadcast: (message) => broadcast(message),
   })
-  // Every engine detected again, for Check again on the setup screen and in Settings → Engines.
+  // Every engine detected again and its accounts read again, for Check again (setup, Settings → Engines, the banner over a
+  // chat): a sign-in done in a terminal shows in the account, which the window goes by.
   const detectEngines = async () => {
-    await Promise.all(adapters.map(detectEngine))
+    await Promise.all([accounts.refresh(), ...adapters.map(detectEngine)])
     enginesAnswered()
   }
   // Model lists and chats turn to what the engines answered, and the next start opens on it. Not once Kothar is quitting:

@@ -6,7 +6,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { MarketEntry } from '@kothar/core/shared'
-import { SuggestedExtensions } from './chat/suggested-extensions.tsx'
+import { SuggestedLine } from './chat/suggested-extensions.tsx'
 import { MarketplaceDialog, type Market } from './marketplace.tsx'
 import { useShortcuts } from './shortcuts.ts'
 
@@ -39,7 +39,7 @@ function App() {
   useShortcuts({ marketplace: () => setOpen(true) })
   return (
     <>
-      <SuggestedExtensions extensions={[]} communityExtensions={false} marketFailures={{}} offline={false} connected send={() => {}} />
+      <SuggestedLine extensions={[]} />
       <MarketplaceDialog open={open} close={() => setOpen(false)} market={market} connected send={() => {}} />
     </>
   )
@@ -58,7 +58,7 @@ test("a suggestion's name opens the Marketplace on its entry, in Extensions, eve
       </LazyMotion>,
     ),
   )
-  const name = container.querySelector('[data-suggested="notes"] button') as HTMLElement
+  const name = container.querySelector('[data-suggested="notes"]') as HTMLElement
   act(() => name.click())
   expect(document.querySelector('[role="group"][aria-label="Category"] [aria-pressed="true"]')?.textContent).toBe('Extensions')
   expect(document.querySelector('[role="option"][aria-selected="true"]')?.getAttribute('aria-label')).toBe('Notes')

@@ -90,7 +90,6 @@ import { GitModeNotice } from './git-mode-notice.tsx'
 import { MovedOutNotice } from './moved-out-late.tsx'
 import { Contained } from './contained.tsx'
 import { quietWhileClosed, sameChatsButDrafts, sameChatsForChrome, sameFields, useQuiet } from './quiet.ts'
-import { useOffline } from './online.ts'
 import './styles.css'
 import './diff-tints.css'
 
@@ -537,12 +536,6 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   const market = useMemo(
     () => ({ catalog, themes, installed, marketFailures, marketViews, extensions, localInstall, communityExtensions }),
     [catalog, themes, installed, marketFailures, marketViews, extensions, localInstall, communityExtensions],
-  )
-  // Setup's Pick your AI has the same switch and suggestions; offline, the ones not installed can't be turned on.
-  const offline = useOffline(state.connectivity).offline
-  const setupExtensions = useMemo(
-    () => (marketplaceOn ? { extensions, communityExtensions, marketFailures, offline } : undefined),
-    [marketplaceOn, extensions, communityExtensions, marketFailures, offline],
   )
   // What a restart would stop.
   const running = state.chats.filter((c) => c.status !== 'idle').length
@@ -1045,7 +1038,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
           <Setup
             key={setupAgain}
             start={setupAgain ? 'ai' : setupGate.start}
-            // Settings opened from it (to sign in, or add an agent) shows on its own, and the screen comes back after.
+            // Settings opened from it (to add an account, or fix an agent) shows on its own, and the screen comes back after.
             // At launch it covers the window from the first frame, before the core answers, so the app never shows
             // under it first. It gives way only to Settings, or to the work-folder dialog if first run's default is refused.
             open={setupScreen && !(firstRun && defaultRefused) && !settingsOpen}
@@ -1059,7 +1052,6 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
             send={send}
             openSettings={openSettingsLink}
             importProjects={importProjects}
-            extensions={setupExtensions}
           />
           <Marketplace
             open={marketplace}

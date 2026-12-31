@@ -128,13 +128,13 @@ test('an engine is ready, installed but off, not installed or not signed in, by 
   expect(ENGINE_STATUS.ready.tone).toBe('text-green')
 })
 
-test('Settings → Engines and the setup screen show each engine in the same words', () => {
+test('Settings → Engines and the setup screen show each engine in the same words, but one that only has to be picked', () => {
   const words = { 'claude-code': 'Ready', pi: 'Installed · off', codex: 'Not installed', opencode: 'Not signed in' } as const
   settings('engines')
   for (const [id, text] of Object.entries(words)) expect(engineRow(id).textContent).toContain(text)
   act(() => root.render(<></>))
   setupScreen()
-  for (const e of ENGINES) expect(engineCard(e.name!).textContent).toContain(words[e.id as keyof typeof words])
+  for (const e of ENGINES) expect(engineCard(e.name!).textContent).toContain(e.id === 'pi' ? 'Ready to use' : words[e.id as keyof typeof words])
 })
 
 test('Settings names each engine without its id, and green Ready only for an engine that is on', () => {

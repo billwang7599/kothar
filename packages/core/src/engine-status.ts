@@ -41,7 +41,7 @@ export function openEngineStatus({ adapters, adapterFor, machine, settings, acpA
   }
   const engineInfo = (id: string): EngineInfo => {
     const status = statusOf(id)
-    const { name, steering, install, needs, update, complete, limits, limitResets, usage, localModels } = adapterFor(id) ?? {}
+    const { name, steering, install, about, needs, update, complete, limits, limitResets, usage, localModels } = adapterFor(id) ?? {}
     const acp = acpAgentOf(id)
     return {
       id,
@@ -51,6 +51,7 @@ export function openEngineStatus({ adapters, adapterFor, machine, settings, acpA
       ...(steering && { steering }),
       ...(acp && { acp }),
       ...(install && { install }),
+      ...(about && { about }),
       ...(needs && { needs }),
       ...(update && { update }),
       ...(complete && { completes: true }),

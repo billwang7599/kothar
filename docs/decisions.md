@@ -65,8 +65,13 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   and a new document drops the old one's requests. Before, a page that polled or held a request open cost 30s per open
   and 3–10s per action for the rest of the tab's life. Measured with `extensions/browser/bench/speed.ts`.
 - **First-run setup asks only for an engine.** Setup is Pick your AI, then Where do you want to start? only when
-  there's something to import. Extensions aren't a step of their own: under the engines, Pick your AI has the Community
-  extensions switch (off by default), and turned on it shows a few suggestions, each installed only on its own switch.
+  there's something to import. The Community extensions switch and "Add another agent…" were on it until 0.6.3: a warning
+  about code nobody reviewed, before there was an AI to talk to. They're in Settings → Marketplace and Settings → Engines,
+  and Home names a few extensions once there's an AI.
+- **Check again reads the accounts again too** (`detectEngines`, core.ts). The window goes by the account, not the engine,
+  and accounts were read only at start, so a sign-in done in a terminal kept reading "Not signed in". A login a turn found
+  expired still stays signed out until it's signed in again in Kothar, and an older answer never undoes a sign-in that went
+  through meanwhile (`refresh`, accounts.ts).
 - **A chat whose extension isn't here waits for it.** A chat.json naming an extension that no loaded extension
   declares (uninstalled, or off as a community extension) isn't loaded: it stays in the garage untouched and
   unshown, with every subagent below it, until the extension declares it again. Before, it loaded as an ordinary space
@@ -506,7 +511,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   minutes of Chrome starting; Kothar then knows each by its old target id. Anything else stays the user's, as do all
   restored windows straight to Chrome: there's no group there, so nothing tells an agent's window from the user's own.
 - **Space groups are core sidebar code** because spaces' order is core and the API can't reorder the list.
-- **Fresh installs start with Memory on and Browser off** (Browser waits for the user to connect Chrome). The Marketplace has its own switch, on by default. Community extensions start off, with their switch in setup's Pick your AI and in Settings → Marketplace.
+- **Fresh installs start with Memory on and Browser off** (Browser waits for the user to connect Chrome). The Marketplace has its own switch, on by default. Community extensions start off, with their switch in Settings → Marketplace.
 - **Each installed extension is its own row under Installed in Settings' list,** as Obsidian lists community plugins, sorted by name, with no Extensions list page, Category or Sort by. Off ones stay, muted; an update waiting adds a dot. Marketplace comes first under Installed (with nothing installed, the Installed heading doesn't show and Marketplace stands alone below Features): a page with the Marketplace's switch and Browse… at the very top, then the Community extensions switch.
 - **A release tag must match `packages/desktop/package.json`'s version.** The workflow never writes it, so what ships
   is a reviewed commit.
@@ -517,11 +522,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   open over the chat from their button or shortcut, then dock again as the user left them. Keep it at or under 440: a
   1024 px window must still dock both at their default widths.
 - **Install turns a community extension on, everywhere.** The Marketplace's Install asks once and then installs and
-  turns it on, as setup's suggestions do.
+  turns it on.
 - **An extension only ever has what the user said yes to, decided in one place** (`asksBeyond`, extension-asks.ts, for the
   core and the window alike). A version's asks (its uses and running in the background) are compared with what the user
   approved, never with what's installed, which may be an update they never turned on. What the user was shown travels with
-  their yes: an install that turns on (`market.install`'s `asks`, the moved-out notice's and setup's suggestions') and
+  their yes: an install that turns on (`market.install`'s `asks`, the moved-out notice's) and
   turning one on (`extension.setEnabled`) are refused if the files ask for more, and an install from outside the
   Marketplace looks its asks up first, to show them. Chat files still come with memory, so naming them is nothing new.
 - **A confirmed update keeps an extension on, held to what was shown.** Update and Update all ask once, with versions and

@@ -29,43 +29,45 @@ General**.
 
 ## 2. Turn on an engine
 
-Under **Pick your AI**, each engine Kothar knows is a card that shows where it stands. What to do depends on what the
+Under **Pick your AI**, each engine Kothar knows is a card that shows whose AI it is, the
+account it works with and where it stands. What to do depends on what the
 engine you use says:
 
-- **Installed · off**: click **Turn on**. The card changes to **Ready** with a green tick.
+- **Ready to use**: click **Turn on**. The card changes to **Ready** with a green tick. If it's the only one that can
+  run, it's ticked already, and **Continue** turns it on.
 - **Not signed in**: click **Sign in…**, sign in, and come back.
-- **Not installed**: copy the command shown under it, run it in Terminal, then click **Check again**.
+- **Not installed**: click **Set up** and follow the steps: copy the command, paste it in Terminal, and come back. Kothar
+  checks by itself; **Check again** does the same.
 
 One engine is enough. Once one is ready, **Continue** takes you on.
 
-Under the cards is the **Community extensions** switch, off from the start. Community extensions, such as Git and
-Notes, are made by other people and come from the Marketplace; Kothar doesn't review them. Turn the switch on and a few
-suggestions open under it, **Git**, **Notes** and **Research**, each with its own switch. Nothing is installed until you
-switch one on. You can leave it off and decide later: it's the same switch as in **Settings → Marketplace**, and the
-Marketplace (**⌘⇧X**) has the rest.
+![Setup's Pick your AI step. Claude Code reads Ready with a green tick; Codex, OpenCode and Antigravity CLI read Not installed, each with a line on what it works with and a Set up button. Check again and Continue are at the bottom.](../../../assets/docs/getting-started/2-setup-light.webp)
+![Setup's Pick your AI step. Claude Code reads Ready with a green tick; Codex, OpenCode and Antigravity CLI read Not installed, each with a line on what it works with and a Set up button. Check again and Continue are at the bottom.](../../../assets/docs/getting-started/2-setup-dark.webp)
 
-![Setup's Pick your AI step. Claude Code reads Ready with a green tick; Codex, OpenCode and Antigravity CLI read Not installed with their install commands. Below, Community extensions is on, with Git, Notes and Research each on its own switch, and Continue at the bottom.](../../../assets/docs/getting-started/2-setup-light.webp)
-![Setup's Pick your AI step. Claude Code reads Ready with a green tick; Codex, OpenCode and Antigravity CLI read Not installed with their install commands. Below, Community extensions is on, with Git, Notes and Research each on its own switch, and Continue at the bottom.](../../../assets/docs/getting-started/2-setup-dark.webp)
+That's all setup asks. To add an agent of your own, or turn on community extensions such as Git and Notes, use
+**Settings → Engines** and **Settings → Marketplace** any time.
 
 ## 3. Make a space for your project
 
 A **space** is a project with its own agent, context and history. Click **New space** in the left sidebar (or press
-**⌘N**; in a browser tab it's **⌥⇧N**, since the browser keeps ⌘N for a new window). In the **New space** dialog, click **Choose…** and pick your project's folder, or type its path under **Folder**. The name fills in
+**⌘N**; in a browser tab it's **⌥⇧N**, since the browser keeps ⌘N for a new window). In the **New space** dialog, click **Choose…** and pick your project's folder, or type its path under **Work in a
+folder of yours**. The name fills in
 from the folder; change it if you like. Click **Create**. Agents edit a git folder in place, as Claude Code
 does; to have them work on a branch of their own instead, change **Settings → General → Where agents edit**
 ([spaces](/docs/spaces/)).
 
 Coming from Claude Code, Codex, Antigravity or Cursor? If Kothar finds their setup on this Mac, the step says what it
 found, such as **Found 3 projects, 2 MCP servers and your CLAUDE.md from your other agent apps**, and offers **Import
-from your setup…** first; **Import from your setup…** in the New space dialog and the command palette opens it too. The dialog has a ticked group for each kind of thing it found; a group with nothing in it
-doesn't show:
+from your setup…** first; **Import from your setup…** in the New space dialog and the command palette opens it too. The dialog has a ticked line for each kind of
+thing it found, such as **2 MCP servers**; a kind with nothing in it doesn't show. Untick a line to leave the whole kind
+out, or click it to see and pick what's in it:
 
 - **Projects**: the folders those apps worked in lately, newest first, with the apps that worked there. Git repos are
   ticked. Each becomes a space named after its folder. **Add folder…** adds others. Kothar reads only which folder
   each past session ran in and when, never what was said; for Cursor, only which folders it opened lately. A folder
   in Documents, Desktop or Downloads is only listed, not looked inside, until you import it, so macOS doesn't ask for
   access just to show the list.
-- **MCP servers**: copied into Kothar and turned on. A server that still needs you says so in amber on its row:
+- **MCP servers**: copied into Kothar and turned on. A server that still needs you says so in amber, under the line or on its row:
   **Needs GITHUB_TOKEN** (a key it took from your shell, which you set in Settings → MCP servers), **May ask you to
   sign in**, or **npx isn't installed**. It imports anyway. Cursor's servers (`~/.cursor/mcp.json`) are here too,
   labelled **Cursor**. **Also the servers in the projects you import** (unticked) adds each imported project's

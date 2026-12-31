@@ -110,6 +110,11 @@ test('the questions wait while Kothar isn’t connected, and with the engine sig
   expect(host.textContent).toContain('Claude Code isn’t signed in.')
 })
 
+test('each suggestion says what its extension’s own manifest says first, so Git reads the same everywhere', () => {
+  // kothar-git's manifest.json: "A Git tab for spaces with git folders: each checkout's branch, changes and pull request, …"
+  expect(SUGGESTED_EXTENSIONS.find((s) => s.id === 'git')!.line).toBe("A Git tab for spaces with git folders: each checkout's branch, changes and pull request.")
+})
+
 test('a new user also gets one quiet line of community extensions, less those installed', () => {
   const line = () => host.querySelector('[data-suggested-extensions]')
   render([general()])

@@ -408,7 +408,7 @@ to the text beside it.
   scrollbar) beside its Copy button (`InstallCommand`, engine-state.tsx). A URL split over three lines reads as three
   things.
 - **The way on stays in reach.** A page whose main action row (Continue) sits under content that can grow, such as
-  setup's Pick your AI with the suggestions open, pins that row to the bottom (`sticky bottom-0 bg-bg-solid`) with a
+  setup's Pick your AI with a card open, pins that row to the bottom (`sticky bottom-0 bg-bg-solid`) with a
   short fade above it, so it never drops below the fold on a laptop-height window.
 - **A title keeps a minimum width.** In a row, the name is the item that keeps its room: `min-w-[min(16ch,100%)]`
   (never `min-w-0` alone on a name beside other text), and it takes the width it needs before anything secondary.
@@ -1220,25 +1220,11 @@ Home's first welcome (while General is unused) names the idea once for a new use
 Notes · Research", from a list that ships with Kothar (`SUGGESTED_EXTENSIONS`). Each name is a `--muted` text button
 (its one-line description in a tooltip) that opens the Marketplace on its entry, where Install asks once and turns it
 on. Ones installed already drop out, and the line goes once all are. Showing it sends nothing. While the Marketplace is
-off, or setup dealt with extensions, it isn't shown.
+off, it isn't shown.
 
-The group (`SuggestedExtensions`): its first row the **Community extensions** master switch (with a short ⓘ, and the
-same confirm as Settings), then each suggestion as a name over one short line, with only its switch turning it on or
-off; a click on the name opens the Marketplace. Turning one on asks once (where it's from, that it runs code, what else
-turns on), then installs and turns it on in one go, the switch held on with **Installing…** as its line, then the
-extension's status (nothing once it runs; a restart line only if this run can't start it). The confirm itself never mentions a restart. A failure is an error line under it, the switch back off. Under the
-group, one faint line: "Find more in the Marketplace, in Settings or with ⌘⇧X", the keys from the live keymap. Offline,
-that line says so and only installed ones can be switched.
-
-Setup's **Pick your AI** has the group under the engine cards, folded (`folded`): only the master switch, off,
-until the user turns it on (the same confirm as Settings); then the suggestions and the line under them open below it
-as a fold does (height with `SPRING.base`, instant under reduced motion), and fold away again when it's turned off.
-Each suggestion keeps its own switch rather than a picker to install several on Continue: one click (and the same
-one confirm) installs it, as the Marketplace's Install does, and setup never installs anything the user didn't
-switch on. It's a section of Pick your AI, not a step of its own, so setup stays one screen long. Turning community
-extensions on there, or installing a suggestion, is remembered (`kothar.setup.extensions` in `setup-parts.tsx`), and
-Home's first welcome then leaves its suggestions out; turned back off with nothing installed, it's forgotten, and Home
-still suggests them. Settings → Marketplace keeps its switch: it's the one setting.
+Setup says nothing of them: it asks only for an AI. The **Community extensions** switch is in Settings → Marketplace, and
+the Marketplace's own Install asks when it's needed. Someone who dealt with them in setup while it had the switch (up to
+0.6.3; `setup.extensions` in settings.json) still isn't shown the line.
 
 ## A reply's Copy and ⋯
 

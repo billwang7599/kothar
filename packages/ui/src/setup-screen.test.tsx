@@ -7,7 +7,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ChatInfo, ClientMessage, DetectedSetup, EngineAccounts, EngineInfo, FirstRunState } from '@kothar/core/shared'
-import { INSTALL_WORDS, retireSetupKeys } from './setup-parts.tsx'
+import { INSTALL_WORDS, READY_TO_USE, retireSetupKeys } from './setup-parts.tsx'
 import mainSource from './main.tsx?raw'
 import { FORM_MS, resetRing } from './intro-field.ts'
 import { RING } from './intro-ring.ts'
@@ -46,7 +46,8 @@ afterEach(() => {
 const engine = (change: Partial<EngineInfo>): EngineInfo =>
   ({ id: 'fake', name: 'Fake', enabled: true, installed: true, signedIn: true, ...change }) as EngineInfo
 const readyEngine = engine({})
-const missingEngine = engine({ id: 'alpha', name: 'Alpha', installed: false, install: 'npm i -g alpha', needs: 'Needs an Alpha account. Installing it needs Node.js.' })
+const missingEngine = engine({ id: 'alpha', name: 'Alpha', installed: false, install: 'npm i -g alpha', about: 'By Alpha Inc. Works with an Alpha account.', needs: { name: 'Node.js', url: 'https://nodejs.org' } })
+const agent = engine({ id: 'acp-x', name: 'X agent', installed: false, detail: 'x not found', acp: { id: 'acp-x', name: 'X agent', command: 'x', args: [], env: {} } })
 const home = { id: 'main', name: 'Home', folders: [], files: [], engine: 'fake', archived: false, extension: 'home' } as unknown as ChatInfo
 
 type ShowOptions = { start?: SetupStep; engines?: EngineInfo[]; accounts?: EngineAccounts[]; chats?: ChatInfo[]; canImport?: boolean; setup?: FirstRunState }
@@ -415,16 +416,16 @@ test('exit under reduced motion: no particles, a plain crossfade straight to the
 
 test('Settings opened from setup and closed again: back on the same step, with no intro and no fade in', async () => {
   // A new user (no space yet) with no agent ready, so the intro goes on to Pick your AI.
-  const { draw, openSettings, close } = show({ engines: [missingEngine], chats: [home], canImport: true })
+  const { draw, openSettings, close } = show({ engines: [agent], chats: [home], canImport: true })
   answer(['kothar'], emptySetup)
   press(' ')
   press(' ')
   await settle()
   expect(title()).toBe('Pick your AI')
-  click(button('Add another agent'))
-  expect(openSettings).toHaveBeenCalledWith('engines', 'add-acp-agent')
+  click(button('Edit agent…'))
+  expect(openSettings).toHaveBeenCalledWith('engines', 'setting-engine-acp-x')
   // main closes the screen while Settings shows, then opens it again. Signed in meanwhile, it still doesn't leave.
-  draw([missingEngine], false)
+  draw([agent], false)
   // Its slow fade out runs to the end, so it really goes.
   await vi.waitFor(() => expect(document.querySelector('[data-setup-screen]')).toBeNull(), { timeout: 3000 })
   draw([readyEngine])
@@ -447,7 +448,7 @@ test('Settings opened from setup and closed again: back on the same step, with n
 test('Pick your AI: Skip for now while none is ready, Continue once one is', async () => {
   const { draw, close } = show({ start: 'ai', engines: [missingEngine] })
   expect(button('Skip for now')).toBeTruthy()
-  expect(screen().textContent).toContain('npm i -g alpha')
+  click(button('Set up'))
   // The whole command on one line, never broken inside a word: wider than its card, it scrolls sideways and fades
   // at the edge; Copy copies it all.
   const command = screen().querySelector<HTMLElement>('[data-install-command] code')!
@@ -480,7 +481,7 @@ test('Pick your AI: Enter on the screen goes on once an AI is Ready, and leaves 
   expect(close).not.toHaveBeenCalled()
   draw([readyEngine])
   // On a focused button, Enter is that button's: no Continue.
-  enter(button('Add another agent')!)
+  enter(button('Check again')!)
   await settle()
   expect(close).not.toHaveBeenCalled()
   expect(openSettings).not.toHaveBeenCalled()
@@ -489,12 +490,41 @@ test('Pick your AI: Enter on the screen goes on once an AI is Ready, and leaves 
   expect(close).toHaveBeenCalledWith(true)
 })
 
+test('the only AI that can run is picked already: Continue turns it on and goes on', async () => {
+  const off = { ...readyEngine, enabled: false }
+  const { sent, draw, close } = show({ start: 'ai', engines: [missingEngine, off] })
+  const card = () => screen().querySelector<HTMLElement>('li[aria-label="Fake"]')!
+  expect(card().textContent).toContain(READY_TO_USE)
+  expect(card().textContent).toContain('✓')
+  expect(button('Turn on')).toBeUndefined()
+  expect(sent.filter((m) => m.type === 'engine.setEnabled')).toEqual([])
+  // Two that can run: the user picks.
+  draw([off, engine({ id: 'beta', name: 'Beta', enabled: false })])
+  expect(card().textContent).not.toContain('✓')
+  expect([...screen().querySelectorAll('button')].filter((b) => b.textContent === 'Turn on')).toHaveLength(2)
+  expect(button('Skip for now')).toBeTruthy()
+  draw([missingEngine, off])
+  click(button('Continue'))
+  await settle()
+  expect(sent).toContainEqual({ type: 'engine.setEnabled', engine: 'fake', enabled: true })
+  expect(close).toHaveBeenCalledWith(true)
+})
+
+test('Esc never turns on the AI that was picked', async () => {
+  const { sent, close } = show({ start: 'ai', engines: [{ ...readyEngine, enabled: false }] })
+  act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  await settle()
+  expect(close).toHaveBeenCalledWith(false)
+  expect(sent.filter((m) => m.type === 'engine.setEnabled')).toEqual([])
+})
+
 test('Turn on stands where the tick will, so turning an AI on adds and takes no row', () => {
-  const { draw } = show({ start: 'ai', engines: [{ ...readyEngine, enabled: false }] })
+  const other = engine({ id: 'beta', name: 'Beta', enabled: false })
+  const { draw } = show({ start: 'ai', engines: [{ ...readyEngine, enabled: false }, other] })
   const card = () => screen().querySelector<HTMLElement>('ul[aria-label="Engines"] > li')!
   expect(card().children).toHaveLength(1)
   expect(button('Turn on')!.parentElement).toBe(card().firstElementChild)
-  draw([readyEngine])
+  draw([readyEngine, other])
   expect(card().children).toHaveLength(1)
   expect(card().firstElementChild!.lastElementChild!.textContent).toBe('✓')
 })
@@ -504,7 +534,7 @@ test('Pick your AI has one way past, not two: Skip for now, and no Skip setup in
   const skips = [...screen().querySelectorAll('button')].filter((b) => /skip/i.test(b.textContent ?? ''))
   expect(skips.map((b) => b.textContent)).toEqual(['Skip for now'])
   expect(button('Continue')).toBeUndefined()
-  expect(screen().textContent).toContain('Install one you have an account for.')
+  expect(screen().textContent).toContain('Pick one to set up.')
   draw([readyEngine])
   expect(screen().textContent).toContain('Turn on one.')
   expect(button('Skip for now')).toBeUndefined()
@@ -516,14 +546,12 @@ test('Pick your AI has one way past, not two: Skip for now, and no Skip setup in
 })
 
 test('a Not installed card is never a dead end: it says what to do and offers the way', () => {
-  const agent = engine({ id: 'acp-x', name: 'X agent', installed: false, detail: 'x not found', acp: { id: 'acp-x', name: 'X agent', command: 'x', args: [], env: {} } })
   const bare = engine({ id: 'bare', name: 'Bare', installed: false })
   const { openSettings } = show({ start: 'ai', engines: [missingEngine, agent, bare] })
   const card = (name: string) => screen().querySelector<HTMLElement>(`li[aria-label="${name}"]`)!
-  // An install command to copy, with what it needs and how to use it.
-  expect(card('Alpha').querySelector('[data-install-needs]')?.textContent).toBe('Needs an Alpha account. Installing it needs Node.js.')
-  expect(card('Alpha').textContent).toContain(INSTALL_WORDS.command)
-  expect(card('Alpha').querySelector('[data-install-command] code')?.textContent).toBe('npm i -g alpha')
+  // Whose AI it is, and Set up, which opens how to install it (below).
+  expect(card('Alpha').textContent).toContain('By Alpha Inc. Works with an Alpha account.')
+  expect([...card('Alpha').querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Set up'])
   // An ACP agent whose command isn't found: what detection said, and the way to its row in Settings.
   expect(card('X agent').textContent).toContain('x not found')
   expect(card('X agent').textContent).toContain(INSTALL_WORDS.agent)
@@ -533,6 +561,50 @@ test('a Not installed card is never a dead end: it says what to do and offers th
   // Neither: still a line saying what to do, with Check again beside the cards.
   expect(card('Bare').textContent).toContain(INSTALL_WORDS.other)
   expect(button('Check again')).toBeTruthy()
+})
+
+test('cards start closed; Set up opens one at a time on how to install it, step by step', async () => {
+  const beta = engine({ id: 'beta', name: 'Beta', installed: false, install: 'curl beta | bash' })
+  const accounts = { engine: 'beta', active: 'default', apiKeys: true, accounts: [{ id: 'default', kind: 'login', signedIn: false }] } as EngineAccounts
+  show({ start: 'ai', engines: [missingEngine, beta], accounts: [accounts] })
+  const card = (name: string) => screen().querySelector<HTMLElement>(`li[aria-label="${name}"]`)!
+  const setUp = (name: string) => card(name).querySelector<HTMLButtonElement>('button[aria-expanded]')!
+  const commands = () => [...screen().querySelectorAll('[data-install-command] code')].map((c) => c.textContent)
+  expect(commands()).toEqual([])
+  expect(screen().querySelector('.text-amber')).toBeNull()
+
+  click(setUp('Alpha'))
+  expect(commands()).toEqual(['npm i -g alpha'])
+  expect(setUp('Alpha').getAttribute('aria-expanded')).toBe('true')
+  expect(document.getElementById(setUp('Alpha').getAttribute('aria-controls')!)).not.toBeNull()
+  const steps = [...card('Alpha').querySelectorAll('ol li')].map((li) => li.textContent)
+  expect(steps).toEqual([
+    '1.Install Node.js, if you don’t have it.',
+    '2.Open the Terminal app.',
+    '3.Paste this and press Return.npm i -g alpha',
+    '4.Come back here. Kothar checks by itself.',
+  ])
+  expect(card('Alpha').querySelector('a')!.href).toBe('https://nodejs.org/')
+  expect(card('Alpha').textContent).not.toContain('API key')
+
+  // Opening another closes it; Close leaves none.
+  click(setUp('Beta'))
+  await vi.waitFor(() => expect(commands()).toEqual(['curl beta | bash']))
+  expect(card('Beta').querySelectorAll('ol li')).toHaveLength(3)
+  expect(card('Beta').textContent).toContain('Have an API key instead?')
+  click(setUp('Beta'))
+  await vi.waitFor(() => expect(commands()).toEqual([]))
+})
+
+test('back in the window, Kothar checks by itself: while no AI is ready, and while a card is open', async () => {
+  const { sent } = show({ start: 'ai', engines: [readyEngine, missingEngine] })
+  const checks = () => sent.filter((m) => m.type === 'engines.detect').length
+  const back = () => act(() => void window.dispatchEvent(new Event('focus')))
+  back()
+  expect(checks()).toBe(0)
+  click(button('Set up'))
+  back()
+  expect(checks()).toBe(1)
 })
 
 test('Sign in… on a card signs in right there and turns the engine on; the card shows each step, then Ready', async () => {
@@ -559,7 +631,11 @@ test('Sign in… on a card signs in right there and turns the engine on; the car
   expect(sent).toEqual([{ type: 'account.cancelLogin', engine: 'claude-code' }])
   during({ error: 'Signing in took too long.' })
   expect(card().querySelector('[role="alert"]')!.textContent).toContain('Signing in took too long.')
+  // Failed: why, and one press starts it over.
   expect(button('Dismiss')).toBeTruthy()
+  sent.length = 0
+  click(button('Try again'))
+  expect(sent).toEqual([{ type: 'account.signInAgain', engine: 'claude-code', accountId: 'default' }])
   draw([on], true, [{ ...accounts, accounts: [{ id: 'default', kind: 'login', signedIn: true, label: 'me@home.test' }] }])
   expect(card().textContent).toContain('Ready')
   expect(button('Sign in…')).toBeUndefined()
@@ -678,8 +754,11 @@ test('setup with nothing to import is just Pick your AI: Continue lands in the a
   expect(sent.filter((m) => m.type === 'market.install')).toEqual([])
 })
 
-test('setup offers no extensions: no Install, Turn on… or Marketplace line on any step', async () => {
+// Community extensions wait for Home's line, the Marketplace and Settings; another agent, for Settings → Engines.
+test('setup asks only for an AI: no extensions switch, no Marketplace, no other agent, on any step', async () => {
   show({ start: 'ai', canImport: true })
+  expect(screen().querySelector('[role="switch"]')).toBeNull()
+  expect([...screen().querySelectorAll('[data-setup-actions] button')].map((b) => b.textContent)).toEqual(['Check again', 'Continue'])
   answer(['kothar'], emptySetup)
   const seen: string[] = []
   for (const go of ['Continue', '']) {
@@ -687,7 +766,7 @@ test('setup offers no extensions: no Install, Turn on… or Marketplace line on 
     if (go) click(button(go))
     await settle()
   }
-  expect(seen.join(' ')).not.toMatch(/Get extensions|Install|Turn on…|Marketplace/)
+  expect(seen.join(' ')).not.toMatch(/extensions|Install|Turn on…|Marketplace|another agent/i)
 })
 
 // Where do you want to start?: only when the import scan found something.

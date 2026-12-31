@@ -120,7 +120,7 @@ test("the sidebar's New space opens the New space dialog, and an empty chat does
   expect(button('New space…')).toBeUndefined()
   act(() => button('New space')!.click())
   expect(dialog()!.textContent).toContain('New space')
-  expect(fieldOf('Folder')).toBeTruthy()
+  expect(fieldOf('Work in a folder of yours')).toBeTruthy()
   act(() => button('Cancel', dialog()!)!.click())
 })
 
@@ -131,29 +131,29 @@ function nameDialog(request: NameRequest, more: { chats?: ChatInfo[]; refused?: 
   return { sent, close, rerender: (change: typeof more) => render(<NameDialog request={request} connected send={(m) => sent.push(m)} close={close} {...more} {...change} />) }
 }
 
-test('New space asks for the Name first, focused, with the optional Folder below it', () => {
+test('New space asks for the Name first, focused, with an optional folder of theirs below it', () => {
   nameDialog({ kind: 'new' }, { pickFolder: async () => null })
   const fields = [...dialog()!.querySelectorAll('input')]
-  expect(fields).toEqual([fieldOf('Name'), fieldOf('Folder')])
+  expect(fields).toEqual([fieldOf('Name'), fieldOf('Work in a folder of yours')])
   expect(document.activeElement).toBe(fieldOf('Name'))
   const text = dialog()!.textContent!
-  expect(text.indexOf('Name')).toBeLessThan(text.indexOf('Folder'))
-  expect(text.indexOf('Folder')).toBeLessThan(text.indexOf('Optional'))
+  expect(text.indexOf('Name')).toBeLessThan(text.indexOf('Work in a folder'))
+  expect(text.indexOf('Work in a folder')).toBeLessThan(text.indexOf('Optional'))
 })
 
 test('a typed folder fills in an untouched name, but never one the user typed', () => {
   nameDialog({ kind: 'new' })
-  type(fieldOf('Folder'), '~/code/web')
+  type(fieldOf('Work in a folder of yours'), '~/code/web')
   expect(fieldOf('Name').value).toBe('web')
   type(fieldOf('Name'), 'Website')
-  type(fieldOf('Folder'), '~/code/web-app')
+  type(fieldOf('Work in a folder of yours'), '~/code/web-app')
   expect(fieldOf('Name').value).toBe('Website')
 })
 
 test('a typed folder fills in the name, the space is made with it, and the dialog closes once it exists', () => {
   const request: NameRequest = { kind: 'new' }
   const t = nameDialog(request)
-  type(fieldOf('Folder'), '~/code/billing-api/')
+  type(fieldOf('Work in a folder of yours'), '~/code/billing-api/')
   expect(fieldOf('Name').value).toBe('billing-api')
   submit()
   expect(t.sent).toEqual([{ type: 'chat.create', name: 'billing-api', folders: ['~/code/billing-api/'], request: expect.any(Number) }])
@@ -165,7 +165,7 @@ test('a typed folder fills in the name, the space is made with it, and the dialo
 
 test('a folder the core refuses stays in the dialog with the reason, which goes once the folder changes', () => {
   const t = nameDialog({ kind: 'new' })
-  type(fieldOf('Folder'), '/nowhere')
+  type(fieldOf('Work in a folder of yours'), '/nowhere')
   submit()
   const { request } = t.sent[0] as { request: number }
   // Only the answer to this try counts, never an earlier one's.
@@ -174,11 +174,11 @@ test('a folder the core refuses stays in the dialog with the reason, which goes 
   expect(button('Creating…', dialog()!)).toBeTruthy()
   t.rerender({ refused: { request, message: "/nowhere doesn't exist." } })
   expect(dialog()!.textContent).toContain("/nowhere doesn't exist.")
-  const reason = document.getElementById(fieldOf('Folder').getAttribute('aria-describedby')!)!
+  const reason = document.getElementById(fieldOf('Work in a folder of yours').getAttribute('aria-describedby')!)!
   expect(reason.textContent).toBe("/nowhere doesn't exist.")
   expect(t.close).not.toHaveBeenCalled()
   expect(button('Create', dialog()!)!.disabled).toBe(false)
-  type(fieldOf('Folder'), '/somewhere')
+  type(fieldOf('Work in a folder of yours'), '/somewhere')
   expect(dialog()!.textContent).not.toContain("doesn't exist.")
   // Its room stays (the same element, empty), so the dialog doesn't change height as a reason comes and goes.
   expect(reason.isConnected).toBe(true)
@@ -192,7 +192,7 @@ test("picking a folder fills in the name, but never over a name the user typed",
   const pickFolder = vi.fn(async () => '/Users/me/code/docs-site')
   const t = nameDialog({ kind: 'new' }, { pickFolder })
   await act(async () => button('Choose…', dialog()!)!.click())
-  expect(fieldOf('Folder').value).toBe('/Users/me/code/docs-site')
+  expect(fieldOf('Work in a folder of yours').value).toBe('/Users/me/code/docs-site')
   expect(fieldOf('Name').value).toBe('docs-site')
   type(fieldOf('Name'), 'Docs')
   await act(async () => button('Choose…', dialog()!)!.click())

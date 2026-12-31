@@ -52,7 +52,12 @@ function start(garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-signin-'
     logins.push(dir)
     return fake.accounts!.login!(machine, dir, (event: LoginEvent) => emit(event), choice)
   }
-  const adapter: Adapter = { ...fake, accounts: { ...fake.accounts!, login } }
+  let statusReads = 0
+  const status: NonNullable<Adapter['accounts']>['status'] = (...args) => {
+    statusReads++
+    return fake.accounts!.status(...args)
+  }
+  const adapter: Adapter = { ...fake, accounts: { ...fake.accounts!, login, status } }
   const core = openCore({ garage, adapters: [adapter], defaultEngine: 'fake', machine: sandboxingMachine })
   cores.push(core)
   const handle = (m: Parameters<Core['handle']>[0]) => core.handle(m, () => {})
@@ -74,7 +79,7 @@ function start(garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-signin-'
     await until(() => core.chats().find((c) => c.id === chatId)!.status === 'idle' && account(accounts().active).expired === true)
     return chatId
   }
-  return { garage, core, handle, accounts, account, signIn, failTurn, logins }
+  return { garage, core, handle, accounts, account, signIn, failTurn, logins, statusReads: () => statusReads }
 }
 
 describe('a sign-in only a browser on this computer can finish', () => {
@@ -107,6 +112,12 @@ describe('signing an expired account in again', () => {
     expect(t.account('account')).toMatchObject({ signedIn: false, expired: true, label: 'account@fake.test' })
     const saved = JSON.parse(readFileSync(join(t.garage, 'accounts', 'fake.json'), 'utf8'))
     expect(saved.expired).toEqual(['account'])
+    // Check again, which reads every account again, doesn't bring it back either.
+    const asked = t.statusReads()
+    t.handle({ type: 'engines.detect' })
+    await until(() => t.statusReads() >= asked + 2)
+    await t.core.refreshAccounts()
+    expect(t.account('account')).toMatchObject({ signedIn: false, expired: true })
 
     const reopened = start(t.garage)
     await reopened.core.refreshAccounts()
@@ -148,6 +159,10 @@ describe('signing an expired account in again', () => {
     t.handle({ type: 'account.code', engine: 'fake', code: 'fail' })
     await until(() => t.accounts().login?.error !== undefined)
     expect(t.accounts().login?.accountId).toBe('account')
+    // Try again: a new sign-in at once, with no Dismiss first.
+    t.handle({ type: 'account.signInAgain', engine: 'fake', accountId: 'account' })
+    expect(t.accounts().login).toEqual({ accountId: 'account' })
+    await until(() => t.accounts().login?.url !== undefined)
     t.handle({ type: 'account.cancelLogin', engine: 'fake' })
     expect(existsSync(dir)).toBe(true)
     expect(t.account('account')).toMatchObject({ expired: true, signedIn: false })

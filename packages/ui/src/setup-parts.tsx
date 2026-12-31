@@ -1,12 +1,16 @@
 // What first run knows and shows, shared by the setup screen (setup-screen.tsx), the one first-run surface, and
 // Settings: whether setup is done, and an engine as a card on Pick your AI. Engine status comes from the adapters' own
 // detection (EngineInfo), never from engine names.
+import { Fragment } from 'react'
+import { AnimatePresence, m } from 'motion/react'
 import { FIRST_SPACE_ID, type ChatInfo, type ClientMessage, type DetectedSetup, type EngineAccounts, type EngineInfo, type FirstRunState } from '@kothar/core/shared'
-import { Button, CARD } from './controls.tsx'
-import { EngineStatus, InstallCommand, readiness } from './engine-state.tsx'
+import { Button, CARD, MOTION, SPRING } from './controls.tsx'
+import { ENGINE_STATUS, EngineStatus, InstallCommand, readiness } from './engine-state.tsx'
 import { engineName } from './state.ts'
-import { MUTED_WRAP } from './shared-classes.ts'
+import { onPairedDevice } from './paired-device.ts'
+import { MUTED_WRAP, STACK_FILL } from './shared-classes.ts'
 import { SIGN_IN_ON_COMPUTER, SignInAgain, signsInElsewhere, signsInHere } from './sign-in-again.tsx'
+import { Steady } from './steady.tsx'
 import { Text, TextRow } from './text-row.tsx'
 
 // Setup's own state lives in the main folder's settings.json (WorkFolder.setup, changed with setup.note), never in the
@@ -61,6 +65,11 @@ type EngineCardProps = {
   connected: boolean
   /** Its action is the next thing to do. */
   primary: boolean
+  /** The only one that can run, so it's ticked already and Continue turns it on. */
+  picked?: boolean
+  /** Not installed: how to install it shows. toggle: Set up, or Close. */
+  open?: boolean
+  toggle?: () => void
   send: (m: ClientMessage) => void
   /** Opens its accounts in Settings, for an engine that takes only a key, or asks which provider first. */
   openAccounts: () => void
@@ -68,19 +77,22 @@ type EngineCardProps = {
   openEngine?: () => void
 }
 
-/** What a Not installed card says to do, so it's never a dead end. */
+/** Installed and signed in, only not on yet: nothing is left to do but pick it (Settings says "Installed · off"). */
+export const READY_TO_USE = 'Ready to use'
+
+/** What a Not installed card with no install command says to do, so it's never a dead end. */
 export const INSTALL_WORDS = {
-  command: 'Run this in a terminal, then Check again.',
   agent: 'Fix its command in Settings, then Check again.',
   other: 'Install it, then Check again.',
 } as const
 
 /**
- * One engine as a card across the step: its name, where it stands, and the one thing to do next. A ready one has a green
- * edge. Sign in… runs the sign-in on the card, as the chat's banner does, and turns the engine on, so once it's through
- * the card reads Ready.
+ * One engine as a card across the step: its name, where it stands, a line on whose AI it is, and at its end the one thing
+ * to do next. A ready one, or the one picked for the user, has a green edge and a tick. Set up opens the card on how to
+ * install it. Sign in… runs the sign-in on the card, as the chat's banner does, and turns the engine on, so once it's
+ * through the card reads Ready.
  */
-export function EngineCard({ engine, accounts, connected, primary, send, openAccounts, openEngine }: EngineCardProps) {
+export function EngineCard({ engine, accounts, connected, primary, picked = false, open = false, toggle, send, openAccounts, openEngine }: EngineCardProps) {
   const name = engineName(engine)
   const state = readiness(engine, accounts)
   const missing = state === 'missing'
@@ -92,91 +104,140 @@ export function EngineCard({ engine, accounts, connected, primary, send, openAcc
   const variant = primary ? 'primary' : 'default'
   const install = missing && !!engine.install
   // Without an install command (an ACP agent), what detection said, such as "x not found", and the way to fix it.
-  const note = (missing && !install) || (signedOut && (!accounts || accounts.keysOnly)) ? engine.detail : undefined
   const fixAgent = missing && !install && !!engine.acp && !!openEngine
-  const ready = state === 'ready'
+  const lines = [
+    engine.about,
+    ((missing && !install) || (signedOut && (!accounts || accounts.keysOnly))) && engine.detail,
+    missing && !install && (fixAgent ? INSTALL_WORDS.agent : INSTALL_WORDS.other),
+    elsewhere && SIGN_IN_ON_COMPUTER,
+  ].filter(Boolean)
+  const ready = state === 'ready' || picked
+  const howId = `set-up-${engine.id}`
   return (
     <li
-      className={`flex min-w-0 flex-col gap-8 p-12 transition-colors ${CARD} ${ready ? 'border-green' : ''}`}
+      className={`flex min-w-0 flex-col p-12 transition-colors ${CARD} ${ready ? 'border-green' : ''}`}
       aria-label={name}
       data-ready={ready || undefined}
       data-hairline="outline"
     >
-      <TextRow
-        // As tall as Turn on, which gives way to ✓ where it stood: no card or heading moves under the click.
-        className="min-h-[var(--touch-small,24px)]"
-        after={
-          <>
-            <EngineStatus state={state} />
-            {state === 'off' && (
-              <Button size="small" variant={variant} disabled={!connected} onClick={turnOn}>
-                Turn on
-              </Button>
+      {/* At least as tall as its button, which gives way to ✓ where it stood: no card moves under the click. */}
+      <div className="flex min-h-[var(--touch-small,24px)] flex-wrap items-center gap-8">
+        <div className={STACK_FILL}>
+          <TextRow>
+            <Text kind="name" className="font-semibold">
+              {name}
+            </Text>
+            {/* Not installed is where everyone starts, so nothing is amber until an AI they have needs them. */}
+            {missing || state === 'off' ? (
+              <span className="text-sm text-muted">{missing ? ENGINE_STATUS.missing.text : READY_TO_USE}</span>
+            ) : (
+              <EngineStatus state={state} />
             )}
-            {ready && (
-              <span aria-hidden="true" className="grid size-20 shrink-0 place-items-center rounded-full bg-green text-xs text-on-accent">
-                ✓
-              </span>
-            )}
-          </>
-        }
-      >
-        <Text kind="name" className="font-semibold">
-          {name}
-        </Text>
-      </TextRow>
-      {elsewhere && <span className={MUTED_WRAP}>{SIGN_IN_ON_COMPUTER}</span>}
-      {note && <span className={MUTED_WRAP}>{note}</span>}
-      {signedOut &&
-        accounts &&
-        !elsewhere &&
-        (signsInHere(accounts, active) ? (
-          // As tall as the box for a code, so the card keeps its height as the sign-in starts.
-          <div className="flex min-h-28 min-w-0 items-center">
-            <SignInAgain
-              accounts={accounts}
-              account={active}
-              connected={connected}
-              variant={variant}
-              label="Sign in…"
-              send={(m) => {
-                if (m.type === 'account.signInAgain' && !engine.enabled) turnOn()
-                send(m)
-              }}
-            />
-          </div>
-        ) : (
-          <Button
-            size="small"
-            className="w-fit"
-            variant={variant}
-            disabled={!connected}
-            onClick={() => {
-              // Settings lists the accounts of engines that are on.
-              if (!engine.enabled) turnOn()
-              openAccounts()
-            }}
-          >
-            {accounts.keysOnly ? 'Add an API key…' : 'Add account…'}
+          </TextRow>
+          {lines.map((line) => (
+            <span key={line as string} className={MUTED_WRAP}>
+              {line}
+            </span>
+          ))}
+        </div>
+        {install && (
+          <Button size="small" aria-expanded={open} aria-controls={open ? howId : undefined} onClick={toggle}>
+            <Steady room={['Set up', 'Close']}>{open ? 'Close' : 'Set up'}</Steady>
           </Button>
-        ))}
-      {install && engine.needs && (
-        <span className="text-sm text-pretty" data-install-needs>
-          {engine.needs}
-        </span>
-      )}
-      {missing && (
-        <span className="text-sm text-muted text-pretty" data-install-how>
-          {install ? INSTALL_WORDS.command : fixAgent ? INSTALL_WORDS.agent : INSTALL_WORDS.other}
-        </span>
-      )}
-      {install && <InstallCommand engine={engine} />}
-      {fixAgent && (
-        <Button size="small" className="w-fit" disabled={!connected} onClick={openEngine}>
-          Edit agent…
-        </Button>
-      )}
+        )}
+        {fixAgent && (
+          <Button size="small" disabled={!connected} onClick={openEngine}>
+            Edit agent…
+          </Button>
+        )}
+        {state === 'off' && !picked && (
+          <Button size="small" variant={variant} disabled={!connected} onClick={turnOn}>
+            Turn on
+          </Button>
+        )}
+        {ready && (
+          <span aria-hidden="true" className="grid size-20 shrink-0 place-items-center rounded-full bg-green text-xs text-on-accent">
+            ✓
+          </span>
+        )}
+        {signedOut &&
+          accounts &&
+          !elsewhere &&
+          (signsInHere(accounts, active) ? (
+            // The button at the card's end; the sign-in's steps, once it runs, on a line of their own.
+            <div className={accounts.login ? 'min-w-0 basis-full' : ''}>
+              <SignInAgain
+                accounts={accounts}
+                account={active}
+                connected={connected}
+                variant={variant}
+                label="Sign in…"
+                send={(m) => {
+                  if (m.type === 'account.signInAgain' && !engine.enabled) turnOn()
+                  send(m)
+                }}
+              />
+            </div>
+          ) : (
+            <Button
+              size="small"
+              variant={variant}
+              disabled={!connected}
+              onClick={() => {
+                // Settings lists the accounts of engines that are on.
+                if (!engine.enabled) turnOn()
+                openAccounts()
+              }}
+            >
+              {accounts.keysOnly ? 'Add an API key…' : 'Add account…'}
+            </Button>
+          ))}
+      </div>
+      <AnimatePresence initial={false}>
+        {install && open && (
+          <m.div id={howId} {...MOTION.collapse} transition={SPRING.base}>
+            <InstallSteps engine={engine} keys={!!accounts?.apiKeys} />
+          </m.div>
+        )}
+      </AnimatePresence>
     </li>
+  )
+}
+
+/** How to install an engine, for someone who may never have opened a terminal. keys: it takes an API key too. */
+function InstallSteps({ engine, keys }: { engine: EngineInfo; keys: boolean }) {
+  const { needs } = engine
+  const steps = [
+    needs && (
+      <span key="needs">
+        Install{' '}
+        <a className="text-accent underline" href={needs.url} target="_blank" rel="noreferrer">
+          {needs.name}
+        </a>
+        , if you don’t have it.
+      </span>
+    ),
+    onPairedDevice() ? 'On your computer, open the Terminal app.' : 'Open the Terminal app.',
+    <Fragment key="command">
+      <span>Paste this and press Return.</span>
+      <InstallCommand engine={engine} />
+    </Fragment>,
+    'Come back here. Kothar checks by itself.',
+  ].filter(Boolean)
+  return (
+    <div className="flex flex-col gap-8 pt-12 text-sm" data-install-how>
+      <ol className="flex flex-col gap-8">
+        {steps.map((step, i) => (
+          <li key={i} className="flex min-w-0 gap-8">
+            <span aria-hidden="true" className="text-faint tabular-nums">
+              {i + 1}.
+            </span>
+            <div className={STACK_FILL}>{step}</div>
+          </li>
+        ))}
+      </ol>
+      {keys && <p className={MUTED_WRAP}>Have an API key instead? Once it’s installed, add it in Settings → Engines.</p>}
+    </div>
   )
 }
 

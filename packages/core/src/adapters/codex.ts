@@ -474,7 +474,8 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
     id: 'codex',
     name: 'Codex',
     install: 'npm install -g @openai/codex',
-    needs: 'Needs a ChatGPT account or an OpenAI API key. Installing it needs Node.js (nodejs.org).',
+    about: 'By OpenAI. Works with a ChatGPT account.',
+    needs: { name: 'Node.js', url: 'https://nodejs.org' },
     // Not `codex update`: a Codex from before that command takes the word as a prompt.
     update: 'npm install -g @openai/codex@latest',
     imageInput: true,

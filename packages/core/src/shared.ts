@@ -205,8 +205,9 @@ export type EngineInfo = Omit<EngineStatus, 'models'> & {
   acp?: AcpAgent
   // The adapter's command that installs the engine (Adapter.install), shown while it isn't installed.
   install?: string
-  // What it takes to use it (Adapter.needs), shown beside that command.
-  needs?: string
+  // Whose AI it is and what it works with (Adapter.about), and what that command needs first (Adapter.needs).
+  about?: string
+  needs?: { name: string; url: string }
   // The adapter's command that updates it (Adapter.update), shown when it seems too old for Kothar.
   update?: string
   // The engine can make one-shot calls (Adapter.complete), so it can write memory summaries.
@@ -419,9 +420,10 @@ export interface Adapter {
   // A terminal command that installs the engine, for the setup screen to show while detect finds none. It's the maker's
   // own, run as is by `kothar server engines install` (never with sudo); Kothar ships no engine.
   install?: string
-  // What someone picking an engine needs for it, in a short line: the account or key, and anything the install command
-  // itself needs first.
-  needs?: string
+  // For someone picking an engine: whose AI it is and the account it works with, in one short line.
+  about?: string
+  // What the install command itself needs first, and where to get it.
+  needs?: { name: string; url: string }
   // A terminal command that updates it, for an engine too old to know the options Kothar starts it with.
   update?: string
   // The OSes the install command works on, as Node names them (process.platform). Without it, any.

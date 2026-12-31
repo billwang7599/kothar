@@ -54,6 +54,16 @@ test('after a click that leaves focus on the page (Safari), the code box takes i
   expect(document.activeElement).toBe(codeBox())
 })
 
+test('in a dialog, which takes focus itself as the button goes (setup), the code box still takes it', () => {
+  show()
+  act(() => button('Sign in…')!.click())
+  show(WAITING)
+  container.tabIndex = -1
+  container.focus()
+  show(ADDRESS)
+  expect(document.activeElement).toBe(codeBox())
+})
+
 test('once the user has gone on elsewhere, the code box arriving leaves focus there', () => {
   show()
   button('Sign in…')!.focus()
@@ -83,6 +93,17 @@ test('Cancel before the address comes: a later sign-in from elsewhere doesn’t 
   show(WAITING)
   show(ADDRESS)
   expect(document.activeElement).toBe(document.body)
+})
+
+test('failed, Try again starts it over, and its code box takes focus when it comes', () => {
+  show({ accountId: 'a1', error: 'Login failed: Invalid authorization code' })
+  expect(container.querySelector('[role="alert"]')!.textContent).toContain('Invalid authorization code')
+  button('Try again')!.focus()
+  act(() => button('Try again')!.click())
+  show(WAITING)
+  show(ADDRESS)
+  expect(document.activeElement).toBe(codeBox())
+  expect(container.textContent).toContain('If it shows a code, paste it here.')
 })
 
 test('until its code is in, the sign-in as it runs says the page is opening, with Cancel', async () => {

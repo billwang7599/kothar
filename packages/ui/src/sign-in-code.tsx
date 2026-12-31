@@ -97,8 +97,8 @@ type ProgressProps = {
   opening: ReactNode
   /**
    * The button this user pressed here to start the sign-in, said once: the code box, which comes when the sign-in page's address
-   * does (a while after the press), takes focus only then, and only if focus is still on that button or fell to the page
-   * as it went. A sign-in started elsewhere (another window) never moves focus, nor one the user has moved on from.
+   * does (a while after the press), takes focus only then, and only if focus is still on that button, or fell to the page
+   * or to the dialog around it (which takes it back itself) as the button went. A sign-in started elsewhere (another window) never moves focus, nor one the user has moved on from.
    */
   takePressed: () => HTMLElement | null
 }
@@ -109,7 +109,7 @@ export function SignInProgress({ engine, login, connected, send, size, cancel, o
     const by = box && takePressed()
     if (!by) return
     const active = document.activeElement
-    if (!active || active === document.body || active === by) box.focus({ preventScroll: true })
+    if (!active || active.contains(box) || active === by) box.focus({ preventScroll: true })
   }
   if (!login.url) return <>{opening}{cancel}</>
   if (login.userCode)
@@ -127,7 +127,7 @@ export function SignInProgress({ engine, login, connected, send, size, cancel, o
         <a className="text-accent underline" href={login.url} target="_blank" rel="noreferrer">
           open the sign-in page
         </a>
-        .
+        .{!login.noCode && ' If it shows a code, paste it here.'}
       </span>
       {!login.noCode && <PasteCode {...{ engine, connected, send, size }} placeholder="Paste code" submit="Submit" inputRef={codeBox} />}
       {cancel}

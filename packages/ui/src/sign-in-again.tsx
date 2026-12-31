@@ -1,5 +1,5 @@
 // Signing a saved account in again after its login expired: one button, then the sign-in's progress in place (a link
-// to the sign-in page, a code to paste when the engine asks for one, Cancel). The chat's failed turn and the Accounts
+// to the sign-in page, a code to paste when the engine asks for one, Cancel; failed, why, and Try again). The chat's failed turn and the Accounts
 // page both use it, so they say the same thing.
 import { useRef, type ComponentProps } from 'react'
 import { m, useReducedMotionConfig } from 'motion/react'
@@ -69,6 +69,10 @@ export function SignInAgain({ accounts, account, connected, send, size = 'small'
     pressed.current = null
     return by
   }
+  const start = (by: HTMLElement) => {
+    pressed.current = by
+    send({ type: 'account.signInAgain', engine, accountId: account.id })
+  }
   const cancel = () => {
     takePressed()
     send({ type: 'account.cancelLogin', engine })
@@ -84,17 +88,17 @@ export function SignInAgain({ accounts, account, connected, send, size = 'small'
           size={size}
           variant={variant}
           disabled={!connected || busy}
-          onClick={(e) => {
-            pressed.current = e.currentTarget
-            send({ type: 'account.signInAgain', engine, accountId: account.id })
-          }}
+          onClick={(e) => start(e.currentTarget)}
         >
           {label}
         </Button>
       ) : login.error ? (
         <>
           <ErrorText>{login.error}</ErrorText>
-          <Button size={size} onClick={cancel}>
+          <Button size={size} variant={variant} disabled={!connected} onClick={(e) => start(e.currentTarget)}>
+            Try again
+          </Button>
+          <Button size={size} variant="ghost" onClick={cancel}>
             Dismiss
           </Button>
         </>
