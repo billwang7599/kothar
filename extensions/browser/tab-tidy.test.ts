@@ -118,7 +118,7 @@ const throughExtension = async (): Promise<Chrome> => {
     },
     ids: () => [...fake.tabs.values()].filter((t) => t.groupId !== -1).map((t) => String(t.id)),
     popup(opener) {
-      const tab = fake.addTab({ url: 'https://pop.example', openerTabId: Number(opener) })
+      const tab = fake.addTab({ url: 'https://pop.example', groupId: fake.tabs.get(Number(opener))!.groupId, openerTabId: user.id, openedBy: Number(opener) })
       agent.events.onTabCreated(tab)
       return String(tab.id)
     },

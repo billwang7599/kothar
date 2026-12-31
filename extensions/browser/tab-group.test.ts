@@ -8,9 +8,8 @@ import { fakeChrome } from './test-chrome.ts'
 function setUp() {
   const fake = fakeChrome()
   const mine = fake.addTab({ url: 'https://mail.example', active: true })
-  let time = 0
   const start = () => {
-    const agent = createAgent({ chrome: fake.chrome, WebSocket: class {}, setTimer: () => 0, now: () => time })
+    const agent = createAgent({ chrome: fake.chrome, WebSocket: class {}, setTimer: () => 0 })
     fake.tell(agent.events)
     return agent
   }
@@ -30,8 +29,7 @@ function setUp() {
     fake.reloaded(options)
     agent = start()
   }
-  const pageAsks = (tabId: number) => agent.events.onDebuggerEvent({ tabId }, 'Page.windowOpen', {})
-  return { pageAsks, fake, mine, open, group, front, kept, closeAll, again, call: (method: string, params: object) => agent.call(method, { space: 'sales', ...params }), wait: (ms: number) => void (time += ms) }
+  return { fake, mine, open, group, front, kept, closeAll, again, call: (method: string, params: object) => agent.call(method, { space: 'sales', ...params }) }
 }
 // Every event Chrome told of has been handled: each only waits on the fake's own answers, never a timer.
 const settled = () => new Promise((resolve) => setImmediate(resolve))
@@ -93,16 +91,6 @@ it('a tab the user opens in the group stays in front, even right after a page’
   await settled()
   expect(t.front()).toEqual([theirs.id])
   expect(t.group().collapsed).toBe(false)
-})
-
-it('a page Chrome refused a new tab doesn’t claim one the user opens later', async () => {
-  const t = setUp()
-  const tabId = await t.open()
-  t.pageAsks(tabId)
-  t.wait(5000)
-  const theirs = t.fake.newTabInGroup(t.group().id)
-  await settled()
-  expect(t.front()).toEqual([theirs.id])
 })
 
 it('never folds the group around a tab the user is on', async () => {

@@ -719,7 +719,9 @@ it("a popup from an agent's tab is its space's, in the Kothar group, and Chrome'
   await until(() => sales.events.some((e) => e.method === 'Page.loadEventFired'))
   expect(sales.events.find((e) => e.method === 'Page.loadEventFired')!.sessionId).toBe(`kothar-tab-${opener}`)
 
-  const popup = fake.addTab({ url: 'https://example.com/popup', openerTabId: opener, windowId: fake.tabs.get(opener)!.windowId })
+  // Behind the user's own tab, which Chrome then names as its opener.
+  const front = fake.addTab({ url: 'https://mail.example', active: true })
+  const popup = fake.addTab({ url: 'https://example.com/popup', openerTabId: front.id, openedBy: opener, windowId: fake.tabs.get(opener)!.windowId, groupId: fake.tabs.get(opener)!.groupId })
   agent.events.onTabCreated(popup)
   await until(() => popup.groupId === fake.tabs.get(opener)!.groupId)
   agent.events.onTabUpdated(popup.id, { groupId: popup.groupId })

@@ -491,7 +491,12 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **The Kothar group stays folded, or open, as the user last left it** (`onGroupUpdated`, `stayBehind` in agent.js).
   Measured on Chromium 159: adding, loading or closing tabs behind never unfolds a group; a new group, and a tab a page
   opens in front, do. Chrome unfolding it always has one of its tabs in front, a click on its label never does, so that
-  tells the user's choice apart. A page's new tab is known by `Page.windowOpen`, not its opener, which names the user's tab.
+  tells the user's choice apart.
+- **A tab an agent's page opens is its space's by the new tab's own DevTools target** (`pageBehind` in agent.js). Measured
+  on Chromium 159: Chrome's `openerTabId` names the tab in front (the user's, or another space's), and nothing is heard of
+  one a cross-site frame opens, so don't go by `Page.windowOpen` either. The target's `openerId` names the page's tab, for
+  noopener links too. A tab the user opens comes with its `pendingUrl`, a page's never does, so theirs is never taken, even
+  from an agent's tab. When the opener can't be known, the tab stays nobody's.
 - **After Chrome restarts, agents' new tabs join the Kothar group it restored** (`leftGroup` in agent.js). Chrome gives
   restored groups and tabs new ids (measured on Chromium 159), so each restart used to add another Kothar group. The
   group is found by its title and colour, never in an incognito window. Several groups are never merged.

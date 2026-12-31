@@ -13,7 +13,8 @@ export const pageSays = (expression: string, { url, title }: { url: string; titl
 // A fake Chrome: windows, tabs and tab groups in memory, and a debugger that answers a few calls and records the rest.
 // version: the manifest version the extension says it is; this release's by default.
 export function fakeChrome({ version }: { version?: string } = {}) {
-  type Tab = { id: number; url: string; title: string; groupId: number; windowId: number; active: boolean; openerTabId?: number; index?: number; status?: string }
+  type Tab = { id: number; url: string; title: string; groupId: number; windowId: number; active: boolean; openerTabId?: number; pendingUrl?: string; openedBy?: number; index?: number; status?: string }
+  // openerTabId: the tab Chrome says opened it. openedBy: the one whose page really did, which only its DevTools target says.
   const tabs = new Map<number, Tab>()
   const groups = new Map<number, { id: number; windowId: number; title?: string; color?: string; collapsed?: boolean }>()
   const attached = new Set<number>()
@@ -143,7 +144,7 @@ export function fakeChrome({ version }: { version?: string } = {}) {
         given.set(method, params)
         const tab = tabs.get(tabId)!
         if (answers.has(method)) return structuredClone(answers.get(method))
-        if (method === 'Target.getTargetInfo') return { targetInfo: { targetId: targetOf(tabId), type: 'page', url: tab.url, title: tab.title } }
+        if (method === 'Target.getTargetInfo') return { targetInfo: { targetId: targetOf(tabId), type: 'page', url: tab.url, title: tab.title, ...(tab.openedBy !== undefined && { openerId: targetOf(tab.openedBy) }) } }
         if (method === 'Runtime.evaluate') return { result: { value: pageSays((params as { expression: string }).expression, tab) } }
         return {}
       },
@@ -162,13 +163,13 @@ export function fakeChrome({ version }: { version?: string } = {}) {
     group.collapsed = !group.collapsed
     groupChanged(id)
   }
-  // A new tab in a group, in front: the user's own ("New tab in group"), or one a page in it opened (by), which Chrome
-  // tells the debugger of first. Its opener is the tab that was in front, not the page's.
+  // A new tab in a group, in front: the user's own ("New tab in group"), which comes with the address it's going to, or
+  // one a page in it opened (by), which doesn't. Chrome names the tab that was in front as the opener of either, not the
+  // page's (measured on Chromium 159).
   const newTabInGroup = (groupId: number, { by }: { by?: number } = {}) => {
     const { windowId } = groups.get(groupId)!
     const front = [...tabs.values()].find((t) => t.windowId === windowId && t.active)
-    if (by !== undefined) told.onDebuggerEvent?.({ tabId: by }, 'Page.windowOpen', { url: 'https://opened.example' })
-    const tab = addTab({ windowId, groupId, active: true, ...(by !== undefined && front && { openerTabId: front.id }) })
+    const tab = addTab({ windowId, groupId, active: true, ...(front && { openerTabId: front.id }), ...(by === undefined ? { pendingUrl: 'chrome://newtab/' } : { openedBy: by }) })
     told.onTabCreated?.({ ...tab })
     toFront(tab)
     return tab

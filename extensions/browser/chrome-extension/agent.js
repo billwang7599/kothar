@@ -42,8 +42,6 @@ const ASK_AGAIN_MS = 30_000
 // starts its restored tabs may still turn up (takeBack).
 const NOTE_MS = 1000
 const TAKE_BACK_MS = 5 * 60_000
-// How soon after an agent's page asks for a new tab (Page.windowOpen) Chrome makes it; milliseconds, unless it's busy.
-const PAGE_OPENS_MS = 1000
 
 // The DevTools events Kothar's browser tools use. Each event of an attached tab is passed on as JSON twice (here, then
 // by Kothar to its client), so the rest (a busy page's dataReceived and responseReceived for every request, with full
@@ -204,10 +202,6 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
   // (stayBehind); and the tabs a page just opened so, until Chrome says they came to the front.
   const fronts = new Map()
   const pushy = new Set()
-  // When agents' pages asked for new tabs that haven't come yet. Chrome's own opener can't tell: for a tab opened from
-  // behind it names the tab in front, the user's (measured on Chromium 159).
-  let pageOpens = []
-  const freshOpens = () => pageOpens.filter((at) => now() - at < PAGE_OPENS_MS)
   // A create in progress: Chrome tells of its tab joining the group before the create knows the group's id.
   let creating = Promise.resolve()
   // A connect in progress: a waking service worker connects from its first line and from the event that woke it (the
@@ -413,6 +407,26 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     targets.set(tabId, target.id)
     await save()
     return infoOf(target)
+  }
+
+  // The tab whose page opened this one, as the new tab's own DevTools target names it, for a noopener link too. Chrome's
+  // openerTabId can't tell: for a tab opened from behind it's the one in front, the user's or another space's (measured
+  // on Chromium 159). Undefined when it can't be known. The tab is let go of again: it may turn out not to be an agent's.
+  async function pageBehind(tabId) {
+    try {
+      await chrome.debugger.attach({ tabId }, '1.3')
+    } catch {
+      return undefined
+    }
+    try {
+      const { targetInfo } = await chrome.debugger.sendCommand({ tabId }, 'Target.getTargetInfo')
+      if (!targetInfo.openerId) return undefined
+      return (await chrome.debugger.getTargets()).find((t) => t.id === targetInfo.openerId)?.tabId
+    } catch {
+      return undefined
+    } finally {
+      await chrome.debugger.detach({ tabId }).catch(() => {})
+    }
   }
 
   function leave(tabId) {
@@ -770,19 +784,22 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
   // Chrome's events, wired by background.js.
   const events = {
     // A popup or link opened from a space's tab is that space's too, in the Kothar group. A pop-up window (a sign-in)
-    // can't join a group: it stays the space's beside it, so the agent still sees where the sign-in went.
+    // can't join a group: it stays the space's beside it, so the agent still sees where the sign-in went. One the user
+    // opens (Cmd+click, "New tab in group", a closed tab reopened) is theirs, from a space's tab too: it comes with the
+    // address it's going to, which one a page opens never does (measured on Chromium 159).
     onTabCreated(tab) {
-      // Opened in front, in the group, by an agent's page (not by the user: "New tab in group", a closed tab reopened).
-      // Which tab they were on is read now, before Chrome says the new one is in front.
-      let from
-      if (tab.active && group !== undefined && tab.groupId === group && (pageOpens = freshOpens()).length) {
-        pageOpens.shift()
-        from = fronts.get(tab.windowId)
-      }
+      if (tab.pendingUrl) return
+      // Opened in front, in the group. Which tab they were on is read now, before Chrome says the new one is in front.
+      const from = tab.active && group !== undefined && tab.groupId === group ? fronts.get(tab.windowId) : undefined
       if (from !== undefined) pushy.add(tab.id)
       void load().then(async () => {
         if (from !== undefined) await stayBehind(tab, from).catch(() => {})
-        const space = tab.openerTabId === undefined ? undefined : members.get(tab.openerTabId)
+        // Not one Kothar is opening itself: letting go of it after asking would undo its attach.
+        await creating
+        if (members.has(tab.id)) return
+        // Chrome's word is right for a pop-up window, and when no agent's page is at work: then the user is in the tab.
+        const opener = tab.groupId === group && attached.size ? await pageBehind(tab.id) : tab.openerTabId
+        const space = opener === undefined ? undefined : members.get(opener)
         if (space === undefined || group === undefined || members.has(tab.id)) return
         members.set(tab.id, space)
         await save()
@@ -797,9 +814,9 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
           }
         }
         // From a tab that's let go of, it isn't attached either: the user may be in it (a sign-in).
-        const targetInfo = attached.has(tab.openerTabId) ? undefined : await known(tab.id)
+        const targetInfo = attached.has(opener) ? undefined : await known(tab.id)
         noteLayout()
-        if (members.get(tab.id) === space) emit('tabAdded', { space, tabId: tab.id, opener: tab.openerTabId, ...(targetInfo && { targetInfo }) })
+        if (members.get(tab.id) === space) emit('tabAdded', { space, tabId: tab.id, opener, ...(targetInfo && { targetInfo }) })
       })
     },
     // Dragged out of the Kothar group, a tab is the user's again. One dragged in stays the user's: no space opened it.
@@ -857,7 +874,6 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     },
     onDebuggerEvent(source, method, params) {
       if (source.tabId === undefined || !members.has(source.tabId)) return
-      if (method === 'Page.windowOpen') pageOpens = [...freshOpens(), now()]
       if (!FORWARDED.has(method) && !allEvents.has(source.tabId) && !watched.get(source.tabId)?.has(method)) return
       emit('event', { tabId: source.tabId, sessionId: source.sessionId, method, params })
     },
